@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import json
 import os
 import sqlite3
@@ -48,16 +49,26 @@ def render_login_page(error_message: str = "") -> str:
         </head>
         <body style="font-family: Arial, sans-serif; max-width: 420px; margin: 60px auto; padding: 20px;">
             <h2>Innocent Souls Clinic — Admin Login</h2>
-            <p>Enter the clinic passcode to manage appointment bookings.</p>
+            <p>Enter your username and clinic passcode to manage appointment bookings.</p>
             {error_html}
-            <form method="POST" action="/admin">
+            <form method="POST" action="/admin" autocomplete="off">
+                <label for="username">Username</label><br>
+                <input
+                    id="username"
+                    type="text"
+                    name="username"
+                    required
+                    autofocus
+                    autocomplete="off"
+                    style="width: 100%; padding: 8px; margin: 8px 0 14px 0; box-sizing: border-box;"
+                >
                 <label for="passcode">Admin Passcode</label><br>
                 <input
                     id="passcode"
                     type="password"
                     name="passcode"
                     required
-                    autofocus
+                    autocomplete="new-password"
                     style="width: 100%; padding: 8px; margin: 8px 0 14px 0; box-sizing: border-box;"
                 >
                 <button type="submit" style="padding: 8px 16px; cursor: pointer;">Sign In</button>
@@ -228,14 +239,19 @@ def home():
 
 @app.route("/admin", methods=["GET", "POST"])
 def admin_bookings():
+    expected_username = os.environ.get("ADMIN_USERNAME", "admin")
     admin_key = os.environ.get("ADMIN_KEY")
 
     if request.method == "POST":
+        submitted_username = request.form.get("username", "").strip()
         submitted_passcode = request.form.get("passcode", "")
-        if admin_key and submitted_passcode == admin_key:
+        username_ok = hmac.compare_digest(submitted_username, expected_username)
+        passcode_ok = bool(admin_key) and hmac.compare_digest(submitted_passcode, admin_key)
+        if username_ok and passcode_ok:
             session["is_admin"] = True
+            session["admin_username"] = submitted_username
             return redirect(url_for("admin_bookings"))
-        return render_login_page("Invalid passcode. Please try again."), 401
+        return render_login_page("Invalid username or passcode. Please try again."), 401
 
     if not is_admin_logged_in():
         return render_login_page(), 200
@@ -326,6 +342,7 @@ def confirm_booking(booking_id):
 @app.route("/admin/logout", methods=["POST"])
 def admin_logout():
     session.pop("is_admin", None)
+    session.pop("admin_username", None)
     return redirect(url_for("admin_bookings"))
 
 
