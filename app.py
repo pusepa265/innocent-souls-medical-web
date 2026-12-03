@@ -1,9 +1,10 @@
 import json
+import os
 import sqlite3
 from datetime import date
 from urllib import request as urlrequest
 from urllib.error import URLError
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, redirect, url_for
 
 app = Flask(__name__)
 DB_PATH = "clinic.db"
@@ -22,6 +23,12 @@ CLINIC_INFO = {
         "scanning": "Scanning",
     },
 }
+
+
+def is_authorized():
+    admin_key = os.environ.get("ADMIN_KEY")
+    provided = request.args.get("key") or request.form.get("key")
+    return bool(admin_key and provided == admin_key)
 
 
 def get_db_connection():
@@ -47,6 +54,9 @@ def init_db():
             """
         )
         conn.commit()
+
+
+init_db()
 
 
 def count_existing_bookings(department: str, preferred_date: str) -> int:
@@ -174,9 +184,86 @@ def list_appointments():
     appointments = [dict(row) for row in rows]
     return jsonify({"count": len(appointments), "appointments": appointments}), 200
 
+
 @app.route("/", methods=["GET"])
 def home():
     return send_from_directory(".", "index.html")
+
+
+@app.route("/admin")
+def admin_bookings():
+    if not is_authorized():
+        return "Unauthorized: missing or invalid admin key.", 401
+
+    key = request.args.get("key") or request.form.get("key")
+    with get_db_connection() as conn:
+        bookings = conn.execute("SELECT * FROM appointments ORDER BY id DESC").fetchall()
+
+    rows_html = ""
+    for b in bookings:
+        status = b["status"]
+        service_name = CLINIC_INFO["services"].get(b["department"], b["department"])
+        if status == "pending_confirmation":
+            action_cell = f"""
+                <form method="POST" action="/admin/confirm/{b['id']}" style="display:inline;">
+                    <input type="hidden" name="key" value="{key}">
+                    <button type="submit">Confirm</button>
+                </form>
+            """
+        else:
+            action_cell = "Confirmed"
+
+        rows_html += f"""
+            <tr>
+                <td>{b['id']}</td>
+                <td>{b['patient_name']}</td>
+                <td>{b['phone']}</td>
+                <td>{service_name}</td>
+                <td>{b['preferred_date']}</td>
+                <td>{b['slot_window']}</td>
+                <td>{status}</td>
+                <td>{action_cell}</td>
+            </tr>
+        """
+
+    return f"""
+        <h2>Innocent Souls Clinic — Booking Confirmations</h2>
+        <table border="1" cellpadding="8" cellspacing="0">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Patient</th>
+                    <th>Phone</th>
+                    <th>Department</th>
+                    <th>Date</th>
+                    <th>Slot</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {rows_html if rows_html else "<tr><td colspan='8'>No bookings yet.</td></tr>"}
+            </tbody>
+        </table>
+    """
+
+
+@app.route("/admin/confirm/<int:booking_id>", methods=["POST"])
+def confirm_booking(booking_id):
+    if not is_authorized():
+        return "Unauthorized: missing or invalid admin key.", 401
+
+    key = request.form.get("key") or request.args.get("key")
+    with get_db_connection() as conn:
+        conn.execute(
+            "UPDATE appointments SET status = 'confirmed' WHERE id = ?",
+            (booking_id,),
+        )
+        conn.commit()
+
+    return redirect(url_for("admin_bookings", key=key))
+
+
 if __name__ == "__main__":
     init_db()
     app.run(host="0.0.0.0", port=5000, debug=True)
