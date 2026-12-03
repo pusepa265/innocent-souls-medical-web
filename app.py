@@ -111,7 +111,7 @@ def send_booking_confirmed_sms(phone: str, booking_row) -> tuple[bool, str]:
 
     body = urlparse.urlencode(payload_dict).encode("utf-8")
     req = urlrequest.Request(
-        "https://api.sandbox.africastalking.com/version1/messaging" if username == "sandbox" else "https://api.africastalking.com/version1/messaging",
+        "https://api.sandbox.africastalking.com/version1/messaging" if at_username == "sandbox" else "https://api.africastalking.com/version1/messaging",
         data=body,
         headers={
             "apiKey": at_api_key,
