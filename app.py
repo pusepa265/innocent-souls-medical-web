@@ -1,11 +1,13 @@
+import base64
 import hashlib
 import hmac
 import json
 import os
 import sqlite3
 from datetime import date
+from urllib import parse as urlparse
 from urllib import request as urlrequest
-from urllib.error import URLError
+from urllib.error import URLError, HTTPError
 from flask import Flask, request, jsonify, send_from_directory, redirect, url_for, session
 
 app = Flask(__name__)
@@ -36,6 +38,94 @@ CLINIC_INFO = {
 
 def is_admin_logged_in() -> bool:
     return bool(session.get("is_admin") is True)
+
+
+def normalize_phone_number(phone: str) -> str:
+    cleaned = "".join(ch for ch in (phone or "").strip() if ch.isdigit() or ch == "+")
+    if cleaned.startswith("+"):
+        return cleaned
+    if cleaned.startswith("0") and len(cleaned) >= 9:
+        return "+265" + cleaned[1:]
+    if cleaned.startswith("265"):
+        return "+" + cleaned
+    return cleaned
+
+
+def send_booking_confirmed_sms(phone: str, booking_row) -> tuple[bool, str]:
+    formatted_phone = normalize_phone_number(phone)
+    service_name = CLINIC_INFO["services"].get(booking_row["department"], booking_row["department"])
+    message = (
+        f"{CLINIC_INFO['name']} ({CLINIC_INFO['location']}): "
+        f"Your appointment (#{booking_row['id']}) for {service_name} is CONFIRMED. "
+        f"You can come on {booking_row['preferred_date']} ({booking_row['slot_window']})."
+    )
+
+    provider = os.environ.get("SMS_PROVIDER", "africastalking").strip().lower()
+
+    if provider == "twilio":
+        account_sid = os.environ.get("TWILIO_ACCOUNT_SID", "").strip()
+        auth_token = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
+        from_number = os.environ.get("TWILIO_FROM_NUMBER", "").strip()
+        if not (account_sid and auth_token and from_number):
+            return False, f"Confirmation ready for {formatted_phone} (Twilio env vars not set yet)."
+
+        url = f"https://api.twilio.com/2010-04-01/Accounts/{account_sid}/Messages.json"
+        body = urlparse.urlencode({
+            "To": formatted_phone,
+            "From": from_number,
+            "Body": message,
+        }).encode("utf-8")
+        auth_header = base64.b64encode(f"{account_sid}:{auth_token}".encode("utf-8")).decode("ascii")
+        req = urlrequest.Request(
+            url,
+            data=body,
+            headers={
+                "Authorization": f"Basic {auth_header}",
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            method="POST",
+        )
+        try:
+            with urlrequest.urlopen(req, timeout=8) as resp:
+                if 200 <= resp.status < 300:
+                    return True, f"Confirmation SMS sent to {formatted_phone} via Twilio."
+                return False, f"Confirmation recorded (Twilio returned HTTP {resp.status})."
+        except (URLError, HTTPError, TimeoutError) as exc:
+            return False, f"Confirmation recorded (SMS send failed: {exc})."
+
+    # Default: Africa's Talking
+    at_username = os.environ.get("AT_USERNAME", "").strip()
+    at_api_key = os.environ.get("AT_API_KEY", "").strip()
+    at_sender_id = os.environ.get("AT_SENDER_ID", "").strip()
+
+    if not (at_username and at_api_key):
+        return False, f"Confirmation ready for {formatted_phone} (add AT_USERNAME & AT_API_KEY in Render to send live SMS)."
+
+    payload_dict = {
+        "username": at_username,
+        "to": formatted_phone,
+        "message": message,
+    }
+    if at_sender_id:
+        payload_dict["from"] = at_sender_id
+
+    body = urlparse.urlencode(payload_dict).encode("utf-8")
+    req = urlrequest.Request(
+        "https://api.africastalking.com/version1/messaging",
+        data=body,
+        headers={
+            "apiKey": at_api_key,
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urlrequest.urlopen(req, timeout=8) as resp:
+            resp.read()
+            return True, f"Confirmation SMS sent to {formatted_phone}."
+    except (URLError, HTTPError, TimeoutError) as exc:
+        return False, f"Confirmation recorded (SMS send failed: {exc})."
 
 
 def render_login_page(error_message: str = "") -> str:
@@ -256,6 +346,13 @@ def admin_bookings():
     if not is_admin_logged_in():
         return render_login_page(), 200
 
+    notice = session.pop("admin_notice", "")
+    notice_html = (
+        f'<div style="background: #ecfdf5; border: 1px solid #10b981; color: #065f46; '
+        f'padding: 10px 14px; margin: 14px 0; max-width: 1000px; border-radius: 4px;">{notice}</div>'
+        if notice else ""
+    )
+
     with get_db_connection() as conn:
         bookings = conn.execute("SELECT * FROM appointments ORDER BY id DESC").fetchall()
 
@@ -301,6 +398,7 @@ def admin_bookings():
                     <button type="submit">Log Out</button>
                 </form>
             </div>
+            {notice_html}
             <br>
             <table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; width: 100%; max-width: 1000px;">
                 <thead>
@@ -330,12 +428,23 @@ def confirm_booking(booking_id):
         return redirect(url_for("admin_bookings"))
 
     with get_db_connection() as conn:
+        booking = conn.execute(
+            "SELECT * FROM appointments WHERE id = ?",
+            (booking_id,),
+        ).fetchone()
+
+        if not booking:
+            session["admin_notice"] = f"Booking #{booking_id} was not found."
+            return redirect(url_for("admin_bookings"))
+
         conn.execute(
             "UPDATE appointments SET status = 'confirmed' WHERE id = ?",
             (booking_id,),
         )
         conn.commit()
 
+    _, status_detail = send_booking_confirmed_sms(booking["phone"], booking)
+    session["admin_notice"] = f"Booking #{booking_id} confirmed — {status_detail}"
     return redirect(url_for("admin_bookings"))
 
 
