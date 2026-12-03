@@ -3,7 +3,7 @@ import sqlite3
 from datetime import date
 from urllib import request as urlrequest
 from urllib.error import URLError
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 
 app = Flask(__name__)
 DB_PATH = "clinic.db"
@@ -174,7 +174,9 @@ def list_appointments():
     appointments = [dict(row) for row in rows]
     return jsonify({"count": len(appointments), "appointments": appointments}), 200
 
-
+@app.route("/", methods=["GET"])
+def home():
+    return send_from_directory(".", "index.html")
 if __name__ == "__main__":
     init_db()
     app.run(host="0.0.0.0", port=5000, debug=True)

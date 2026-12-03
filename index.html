@@ -1,1 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Innocent Souls Medical Private Clinic Limited</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 680px; margin: 40px auto; padding: 0 16px; line-height: 1.5; }
+    label { display: block; margin-top: 12px; font-weight: bold; }
+    input, select, button { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; }
+    button { margin-top: 16px; cursor: pointer; font-weight: bold; }
+    pre { background: #f4f4f4; padding: 12px; overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <h1>Innocent Souls Medical Private Clinic Limited</h1>
+  <p><strong>Location:</strong> Kasungu town opposite Kasungu stadium</p>
 
+ <form id="bookingForm" action="/book-appointment" method="post">
+    <label for="patient_name">Patient Name</label>
+    <input id="patient_name" name="patient_name" type="text" required />
+
+    <label for="phone">Phone Number</label>
+    <input id="phone" name="phone" type="text" required />
+
+    <label for="department">Department / Service</label>
+    <select id="department" name="department">
+      <option value="opd">Out Patient Department (OPD)</option>
+      <option value="in_patient">In Patient</option>
+      <option value="maternity">Maternity</option>
+      <option value="theater">Theater</option>
+      <option value="antenatal">Antenatal</option>
+      <option value="laboratory">Laboratory</option>
+      <option value="scanning">Scanning</option>
+    </select>
+<div id="department-info" style="background: #f9f9f9; border-left: 4px solid #333; padding: 10px 12px; margin-top: 8px;">
+  <strong id="dept-title">Out Patient Department (OPD)</strong>
+  <p id="dept-desc" style="margin: 4px 0 0 0;">General consultations, routine checkups, and treatment for common or acute illnesses.</p>
+</div>
+
+    <label for="preferred_date">Preferred Date (YYYY-MM-DD)</label>
+    <input id="preferred_date" name="preferred_date" type="date" required />
+
+    <button type="submit">Book Appointment</button>
+  </form>
+
+  <h2>Latest Response</h2>
+  <pre id="result">No booking submitted yet.</pre>
+
+<h2>Departments &amp; Services</h2>
+<ul>
+  <li><strong>Out Patient Department (OPD):</strong> General consultations, minor ailments, follow-ups, and walk-in medical care.</li>
+  <li><strong>In Patient:</strong> Admitted hospital care and continuous monitoring for patients requiring extended recovery or observation.</li>
+  <li><strong>Maternity:</strong> Delivery care, postnatal support, and maternal care for mothers and newborns.</li>
+  <li><strong>Theater:</strong> Scheduled and urgent surgical procedures performed in a dedicated operating suite.</li>
+  <li><strong>Antenatal:</strong> Routine pregnancy checkups, maternal health screening, and prenatal guidance.</li>
+  <li><strong>Laboratory:</strong> Diagnostic blood, urine, and clinical lab testing to support accurate diagnosis and treatment.</li>
+  <li><strong>Scanning:</strong> Medical imaging and ultrasound scans to assist clinicians with internal evaluations.</li>
+</ul>
+
+<script>
+const departmentDetails = {
+  opd: {
+    title: "Out Patient Department (OPD)",
+    desc: "General consultations, minor ailments, follow-ups, and walk-in medical care."
+  },
+  in_patient: {
+    title: "In Patient",
+    desc: "Admitted hospital care and continuous monitoring for patients requiring extended recovery or observation."
+  },
+  maternity: {
+    title: "Maternity",
+    desc: "Delivery care, postnatal support, and maternal care for mothers and newborns."
+  },
+  theater: {
+    title: "Theater",
+    desc: "Scheduled and urgent surgical procedures performed in a dedicated operating suite."
+  },
+  antenatal: {
+    title: "Antenatal",
+    desc: "Routine pregnancy checkups, maternal health screening, and prenatal guidance."
+  },
+  laboratory: {
+    title: "Laboratory",
+    desc: "Diagnostic blood, urine, and clinical lab testing to support accurate diagnosis and treatment."
+  },
+  scanning: {
+    title: "Scanning",
+    desc: "Medical imaging and ultrasound scans to assist clinicians with internal evaluations."
+  }
+};
+
+const deptSelect = document.getElementById("department");
+const deptTitle = document.getElementById("dept-title");
+const deptDesc = document.getElementById("dept-desc");
+
+function updateDepartmentInfo() {
+  const selected = departmentDetails[deptSelect.value];
+  if (selected) {
+    deptTitle.textContent = selected.title;
+    deptDesc.textContent = selected.desc;
+  }
+}
+
+deptSelect.addEventListener("change", updateDepartmentInfo);
+updateDepartmentInfo();
+  const form = document.getElementById("bookingForm");
+  const resultEl = document.getElementById("result");
+  const endpoint = "/book-appointment";
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const formData = new URLSearchParams(new FormData(form));
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: formData.toString(),
+      });
+      const data = await res.json();
+      resultEl.textContent = JSON.stringify(data, null, 2);
+    } catch (err) {
+      resultEl.textContent = "Request error: " + err.message;
+    }
+  });
+</script>
