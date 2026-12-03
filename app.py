@@ -1,12 +1,20 @@
+import hashlib
 import json
 import os
 import sqlite3
 from datetime import date
 from urllib import request as urlrequest
 from urllib.error import URLError
-from flask import Flask, request, jsonify, send_from_directory, redirect, url_for
+from flask import Flask, request, jsonify, send_from_directory, redirect, url_for, session
 
 app = Flask(__name__)
+
+_admin_key_for_fallback = os.environ.get("ADMIN_KEY", "dev-admin-key")
+app.secret_key = (
+    os.environ.get("SECRET_KEY")
+    or hashlib.sha256(f"innocent-souls-session:{_admin_key_for_fallback}".encode("utf-8")).hexdigest()
+)
+
 DB_PATH = "clinic.db"
 JAVA_EVALUATE_URL = "http://localhost:8080/evaluate-slot"
 
@@ -25,10 +33,38 @@ CLINIC_INFO = {
 }
 
 
-def is_authorized():
-    admin_key = os.environ.get("ADMIN_KEY")
-    provided = request.args.get("key") or request.form.get("key")
-    return bool(admin_key and provided == admin_key)
+def is_admin_logged_in() -> bool:
+    return bool(session.get("is_admin") is True)
+
+
+def render_login_page(error_message: str = "") -> str:
+    error_html = f'<p style="color: #b91c1c; font-weight: bold;">{error_message}</p>' if error_message else ""
+    return f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <title>Clinic Admin Login</title>
+        </head>
+        <body style="font-family: Arial, sans-serif; max-width: 420px; margin: 60px auto; padding: 20px;">
+            <h2>Innocent Souls Clinic — Admin Login</h2>
+            <p>Enter the clinic passcode to manage appointment bookings.</p>
+            {error_html}
+            <form method="POST" action="/admin">
+                <label for="passcode">Admin Passcode</label><br>
+                <input
+                    id="passcode"
+                    type="password"
+                    name="passcode"
+                    required
+                    autofocus
+                    style="width: 100%; padding: 8px; margin: 8px 0 14px 0; box-sizing: border-box;"
+                >
+                <button type="submit" style="padding: 8px 16px; cursor: pointer;">Sign In</button>
+            </form>
+        </body>
+        </html>
+    """
 
 
 def get_db_connection():
@@ -190,12 +226,20 @@ def home():
     return send_from_directory(".", "index.html")
 
 
-@app.route("/admin")
+@app.route("/admin", methods=["GET", "POST"])
 def admin_bookings():
-    if not is_authorized():
-        return "Unauthorized: missing or invalid admin key.", 401
+    admin_key = os.environ.get("ADMIN_KEY")
 
-    key = request.args.get("key") or request.form.get("key")
+    if request.method == "POST":
+        submitted_passcode = request.form.get("passcode", "")
+        if admin_key and submitted_passcode == admin_key:
+            session["is_admin"] = True
+            return redirect(url_for("admin_bookings"))
+        return render_login_page("Invalid passcode. Please try again."), 401
+
+    if not is_admin_logged_in():
+        return render_login_page(), 200
+
     with get_db_connection() as conn:
         bookings = conn.execute("SELECT * FROM appointments ORDER BY id DESC").fetchall()
 
@@ -206,12 +250,13 @@ def admin_bookings():
         if status == "pending_confirmation":
             action_cell = f"""
                 <form method="POST" action="/admin/confirm/{b['id']}" style="display:inline;">
-                    <input type="hidden" name="key" value="{key}">
                     <button type="submit">Confirm</button>
                 </form>
             """
-        else:
+        elif status == "confirmed":
             action_cell = "Confirmed"
+        else:
+            action_cell = status
 
         rows_html += f"""
             <tr>
@@ -227,33 +272,47 @@ def admin_bookings():
         """
 
     return f"""
-        <h2>Innocent Souls Clinic — Booking Confirmations</h2>
-        <table border="1" cellpadding="8" cellspacing="0">
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Patient</th>
-                    <th>Phone</th>
-                    <th>Department</th>
-                    <th>Date</th>
-                    <th>Slot</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                {rows_html if rows_html else "<tr><td colspan='8'>No bookings yet.</td></tr>"}
-            </tbody>
-        </table>
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <title>Clinic Booking Confirmations</title>
+        </head>
+        <body style="font-family: Arial, sans-serif; padding: 20px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; max-width: 1000px;">
+                <h2 style="margin: 0;">Innocent Souls Clinic — Booking Confirmations</h2>
+                <form method="POST" action="/admin/logout" style="margin: 0;">
+                    <button type="submit">Log Out</button>
+                </form>
+            </div>
+            <br>
+            <table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; width: 100%; max-width: 1000px;">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Patient</th>
+                        <th>Phone</th>
+                        <th>Department</th>
+                        <th>Date</th>
+                        <th>Slot</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {rows_html if rows_html else "<tr><td colspan='8'>No bookings yet.</td></tr>"}
+                </tbody>
+            </table>
+        </body>
+        </html>
     """
 
 
 @app.route("/admin/confirm/<int:booking_id>", methods=["POST"])
 def confirm_booking(booking_id):
-    if not is_authorized():
-        return "Unauthorized: missing or invalid admin key.", 401
+    if not is_admin_logged_in():
+        return redirect(url_for("admin_bookings"))
 
-    key = request.form.get("key") or request.args.get("key")
     with get_db_connection() as conn:
         conn.execute(
             "UPDATE appointments SET status = 'confirmed' WHERE id = ?",
@@ -261,7 +320,13 @@ def confirm_booking(booking_id):
         )
         conn.commit()
 
-    return redirect(url_for("admin_bookings", key=key))
+    return redirect(url_for("admin_bookings"))
+
+
+@app.route("/admin/logout", methods=["POST"])
+def admin_logout():
+    session.pop("is_admin", None)
+    return redirect(url_for("admin_bookings"))
 
 
 if __name__ == "__main__":
