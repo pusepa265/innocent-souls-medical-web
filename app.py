@@ -940,14 +940,28 @@ def book_page():
         if full_name and phone and department and preferred_date and slot_window:
             created_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
             with get_db_connection() as conn:
-                cur = conn.execute(
-                    """
-                    INSERT INTO appointments
-                    (full_name, phone, department, preferred_date, slot_window, notes, status, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
-                    """,
-                    (full_name, phone, department, preferred_date, slot_window, notes, created_at),
-                )
+                table_cols = {
+                    row["name"] if isinstance(row, sqlite3.Row) else row[1]
+                    for row in conn.execute("PRAGMA table_info(appointments)").fetchall()
+                }
+                if "patient_name" in table_cols:
+                    cur = conn.execute(
+                        """
+                        INSERT INTO appointments
+                        (patient_name, full_name, phone, department, preferred_date, slot_window, notes, status, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                        """,
+                        (full_name, full_name, phone, department, preferred_date, slot_window, notes, created_at),
+                    )
+                else:
+                    cur = conn.execute(
+                        """
+                        INSERT INTO appointments
+                        (full_name, phone, department, preferred_date, slot_window, notes, status, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                        """,
+                        (full_name, phone, department, preferred_date, slot_window, notes, created_at),
+                    )
                 booking_id = cur.lastrowid
                 conn.commit()
             confirmation_msg = (
