@@ -1,47 +1,200 @@
-import base64
-import hashlib
-import hmac
+import html
 import json
 import os
+import re
 import sqlite3
-from datetime import date
+from datetime import datetime
+from urllib import error as urlerror
 from urllib import parse as urlparse
 from urllib import request as urlrequest
-from urllib.error import URLError, HTTPError
-from flask import Flask, request, jsonify, send_from_directory, redirect, url_for, session
+
+from flask import Flask, redirect, render_template_string, request, session, url_for
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "innocent-souls-clinic-secret-2026")
 
-_admin_key_for_fallback = os.environ.get("ADMIN_KEY", "dev-admin-key")
-app.secret_key = (
-    os.environ.get("SECRET_KEY")
-    or hashlib.sha256(f"innocent-souls-session:{_admin_key_for_fallback}".encode("utf-8")).hexdigest()
-)
-
-DB_PATH = "clinic.db"
-JAVA_EVALUATE_URL = "http://localhost:8080/evaluate-slot"
+DB_PATH = os.environ.get("DB_PATH", "clinic.db")
+ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
+ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "clinic1234")
 
 CLINIC_INFO = {
     "name": "Innocent Souls Medical Private Clinic Limited",
-    "location": "Kasungu town opposite Kasungu stadium",
-    "services": {
-        "opd": "Out Patient Department",
-        "in_patient": "In Patient",
-        "maternity": "Maternity",
-        "theater": "Theater",
-        "antenatal": "Antenatal",
-        "laboratory": "Laboratory",
-        "scanning": "Scanning",
-    },
+    "short_name": "Innocent Souls Private Clinic",
+    "motto": "We care, God heals",
+    "location": "Kasungu Town, opposite Kasungu Stadium",
+    "phone_primary": "+265 999 000 000",
+    "phone_secondary": "+265 888 000 000",
+    "email": "info@innocentsoulsclinic.mw",
+    "email_secondary": "innocentsoulsmedicalprivatelim@gmail.com",
+    "hours": "OPD & Diagnostics: Mon – Sun, 07:30 – 20:00 | Maternity, In-Patient & Emergency: 24/7",
+    "mission": (
+        "Delivering compassionate, high quality care in Kasungu where dedicated hands meet "
+        "faith in healing for every life we serve. With skilled clinical teams, reliable "
+        "diagnostics, and sincere warmth, we stand ready every day to comfort, restore, "
+        "and serve. We are saved to serve."
+    ),
 }
 
+SERVICES = [
+    {
+        "slug": "opd",
+        "name": "Out Patient Department",
+        "short": "OPD",
+        "tagline": "Prompt consultations, clinical triage, and personalized everyday medical care.",
+        "summary": (
+            "Our Out Patient Department provides accessible, walk-in and scheduled medical "
+            "consultations for acute illnesses, chronic condition management, minor injuries, "
+            "and routine health checkups in Kasungu."
+        ),
+        "highlights": [
+            "General medical consultations for adults and children",
+            "Rapid vital signs triage and outpatient treatment",
+            "Management of malaria, respiratory infections, hypertension, and diabetes",
+            "Prescription guidance, referrals, and structured follow-up reviews",
+        ],
+        "hours": "Daily: 07:30 – 20:00 (Urgent cases attended promptly)",
+    },
+    {
+        "slug": "in-patient",
+        "name": "In-Patient Care",
+        "short": "In-Patient",
+        "tagline": "24/7 monitored ward care in a calm, clean, and supportive recovery environment.",
+        "summary": (
+            "For patients who need close clinical observation, intravenous therapy, or post-treatment "
+            "recovery, our In-Patient wards offer round-the-clock nursing and physician supervision."
+        ),
+        "highlights": [
+            "24-hour nursing supervision and regular clinician ward rounds",
+            "Clean, quiet recovery beds designed for patient comfort and dignity",
+            "Continuous vital signs monitoring and scheduled medication administration",
+            "Coordinated discharge planning and family care counseling",
+        ],
+        "hours": "24 Hours / 7 Days a Week",
+    },
+    {
+        "slug": "maternity",
+        "name": "Maternity",
+        "short": "Maternity",
+        "tagline": "Safe, compassionate delivery and postnatal care for mothers and newborns.",
+        "summary": (
+            "Our Maternity unit supports expectant mothers through safe deliveries and attentive "
+            "postnatal recovery, led by experienced midwives and clinicians who prioritize both "
+            "mother and baby."
+        ),
+        "highlights": [
+            "Skilled labor and delivery monitoring in a calm, hygienic suite",
+            "Immediate newborn assessment, warmth, and early breastfeeding support",
+            "Postnatal mother and baby checkups and recovery care",
+            "Seamless access to Theater and In-Patient support when needed",
+        ],
+        "hours": "24 Hours / 7 Days a Week",
+    },
+    {
+        "slug": "theater",
+        "name": "Theater",
+        "short": "Theater",
+        "tagline": "Sterile surgical suites and safe operative care delivered with clinical precision.",
+        "summary": (
+            "Our operating Theater is equipped for safe minor and major surgical procedures, "
+            "combining strict infection-prevention standards with attentive pre- and post-operative care."
+        ),
+        "highlights": [
+            "Minor and major general and obstetric surgical procedures",
+            "Thorough pre-operative clinical and laboratory assessment",
+            "Strict sterilization protocols and dedicated anesthesia monitoring",
+            "Structured post-operative recovery and wound care follow-up",
+        ],
+        "hours": "Scheduled Procedures & 24/7 Emergency Surgical Support",
+    },
+    {
+        "slug": "antenatal",
+        "name": "Antenatal",
+        "short": "Antenatal",
+        "tagline": "Focused pregnancy care, maternal wellness tracking, and birth preparedness.",
+        "summary": (
+            "Our Antenatal clinic walks alongside expectant mothers throughout pregnancy, offering "
+            "regular checkups, screening, nutritional guidance, and individualized birth plans."
+        ),
+        "highlights": [
+            "Routine pregnancy assessments and blood pressure/weight tracking",
+            "Maternal wellness screening, supplements, and immunization guidance",
+            "Coordinated obstetric ultrasound scanning and lab checks",
+            "Birth preparedness counseling and danger-sign education",
+        ],
+        "hours": "Monday – Saturday: 08:00 – 17:00",
+    },
+    {
+        "slug": "laboratory",
+        "name": "Laboratory",
+        "short": "Laboratory",
+        "tagline": "Accurate, timely diagnostic testing to guide dependable medical treatment.",
+        "summary": (
+            "Our clinical Laboratory delivers reliable diagnostic testing with fast turnaround times, "
+            "helping our clinicians make accurate, evidence-based decisions for your care."
+        ),
+        "highlights": [
+            "Malaria microscopy and rapid diagnostic testing",
+            "Full blood count (hematology), blood grouping, and cross-matching",
+            "Urinalysis, stool examination, and blood glucose testing",
+            "Biochemistry, pregnancy testing, and routine clinical screenings",
+        ],
+        "hours": "Daily: 07:30 – 20:00 (24/7 support for In-Patient & Maternity)",
+    },
+    {
+        "slug": "scanning",
+        "name": "Scanning",
+        "short": "Scanning",
+        "tagline": "Clear diagnostic ultrasound imaging for confident, timely clinical answers.",
+        "summary": (
+            "Our Scanning unit provides non-invasive diagnostic ultrasound imaging for pregnancy "
+            "monitoring and internal organ assessment with clear, prompt reporting."
+        ),
+        "highlights": [
+            "Obstetric and antenatal pregnancy ultrasound scans",
+            "Abdominal and pelvic diagnostic ultrasound examinations",
+            "Soft-tissue and general clinical imaging evaluations",
+            "Immediate results shared directly with your attending clinician",
+        ],
+        "hours": "Monday – Saturday: 08:00 – 17:00 (Urgent scans on call)",
+    },
+]
 
-def is_admin_logged_in() -> bool:
-    return bool(session.get("is_admin") is True)
+SERVICES_BY_SLUG = {s["slug"]: s for s in SERVICES}
 
 
-def normalize_phone_number(phone: str) -> str:
-    cleaned = "".join(ch for ch in (phone or "").strip() if ch.isdigit() or ch == "+")
+# ---------------------------------------------------------------------------
+# Database & SMS Helpers
+# ---------------------------------------------------------------------------
+def get_db_connection() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db() -> None:
+    with get_db_connection() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS appointments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                department TEXT NOT NULL,
+                preferred_date TEXT NOT NULL,
+                slot_window TEXT NOT NULL,
+                notes TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.commit()
+
+
+def normalize_mw_phone(phone: str) -> str:
+    cleaned = re.sub(r"[^\d+]", "", (phone or "").strip())
+    if not cleaned:
+        return ""
     if cleaned.startswith("+"):
         return cleaned
     if cleaned.startswith("0") and len(cleaned) >= 9:
@@ -51,55 +204,24 @@ def normalize_phone_number(phone: str) -> str:
     return cleaned
 
 
-def send_booking_confirmed_sms(phone: str, booking_row) -> tuple[bool, str]:
-    formatted_phone = normalize_phone_number(phone)
-    service_name = CLINIC_INFO["services"].get(booking_row["department"], booking_row["department"])
+def send_booking_confirmed_sms(raw_phone: str, booking: sqlite3.Row) -> tuple[bool, str]:
+    formatted_phone = normalize_mw_phone(raw_phone)
+    if not formatted_phone:
+        return False, "No valid phone number on booking."
+
     message = (
-        f"{CLINIC_INFO['name']} ({CLINIC_INFO['location']}): "
-        f"Your appointment (#{booking_row['id']}) for {service_name} is CONFIRMED. "
-        f"You can come on {booking_row['preferred_date']} ({booking_row['slot_window']})."
+        f"Innocent Souls Medical Private Clinic (Kasungu): "
+        f"Booking #{booking['id']} for {booking['department']} "
+        f"on {booking['preferred_date']} ({booking['slot_window']}) is CONFIRMED. "
+        f"We care, God heals."
     )
 
-    provider = os.environ.get("SMS_PROVIDER", "africastalking").strip().lower()
-
-    if provider == "twilio":
-        account_sid = os.environ.get("TWILIO_ACCOUNT_SID", "").strip()
-        auth_token = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
-        from_number = os.environ.get("TWILIO_FROM_NUMBER", "").strip()
-        if not (account_sid and auth_token and from_number):
-            return False, f"Confirmation ready for {formatted_phone} (Twilio env vars not set yet)."
-
-        url = f"https://api.twilio.com/2010-04-01/Accounts/{account_sid}/Messages.json"
-        body = urlparse.urlencode({
-            "To": formatted_phone,
-            "From": from_number,
-            "Body": message,
-        }).encode("utf-8")
-        auth_header = base64.b64encode(f"{account_sid}:{auth_token}".encode("utf-8")).decode("ascii")
-        req = urlrequest.Request(
-            url,
-            data=body,
-            headers={
-                "Authorization": f"Basic {auth_header}",
-                "Content-Type": "application/x-www-form-urlencoded",
-            },
-            method="POST",
-        )
-        try:
-            with urlrequest.urlopen(req, timeout=8) as resp:
-                if 200 <= resp.status < 300:
-                    return True, f"Confirmation SMS sent to {formatted_phone} via Twilio."
-                return False, f"Confirmation recorded (Twilio returned HTTP {resp.status})."
-        except (URLError, HTTPError, TimeoutError) as exc:
-            return False, f"Confirmation recorded (SMS send failed: {exc})."
-
-    # Default: Africa's Talking
     at_username = os.environ.get("AT_USERNAME", "").strip()
     at_api_key = os.environ.get("AT_API_KEY", "").strip()
     at_sender_id = os.environ.get("AT_SENDER_ID", "").strip()
 
     if not (at_username and at_api_key):
-        return False, f"Confirmation ready for {formatted_phone} (add AT_USERNAME & AT_API_KEY in Render to send live SMS)."
+        return False, f"Confirmation ready for {formatted_phone} (AT credentials not configured)."
 
     payload_dict = {
         "username": at_username,
@@ -110,8 +232,13 @@ def send_booking_confirmed_sms(phone: str, booking_row) -> tuple[bool, str]:
         payload_dict["from"] = at_sender_id
 
     body = urlparse.urlencode(payload_dict).encode("utf-8")
+    endpoint = (
+        "https://api.sandbox.africastalking.com/version1/messaging"
+        if at_username == "sandbox"
+        else "https://api.africastalking.com/version1/messaging"
+    )
     req = urlrequest.Request(
-        "https://api.sandbox.africastalking.com/version1/messaging" if at_username == "sandbox" else "https://api.africastalking.com/version1/messaging",
+        endpoint,
         data=body,
         headers={
             "apiKey": at_api_key,
@@ -120,331 +247,891 @@ def send_booking_confirmed_sms(phone: str, booking_row) -> tuple[bool, str]:
         },
         method="POST",
     )
+
     try:
         with urlrequest.urlopen(req, timeout=8) as resp:
-            resp.read()
-            return True, f"Confirmation SMS sent to {formatted_phone}."
-    except (URLError, HTTPError, TimeoutError) as exc:
+            raw_body = resp.read().decode("utf-8", errors="replace")
+            print("AT SMS response:", raw_body)
+            data = json.loads(raw_body)
+            recips = data.get("SMSMessageData", {}).get("Recipients", [])
+            status = (
+                recips[0].get("status")
+                if recips
+                else data.get("SMSMessageData", {}).get("Message", "No status")
+            )
+            return True, f"AT status for {formatted_phone}: {status}"
+    except (urlerror.URLError, urlerror.HTTPError, TimeoutError) as exc:
         return False, f"Confirmation recorded (SMS send failed: {exc})."
 
 
-def render_login_page(error_message: str = "") -> str:
-    error_html = f'<p style="color: #b91c1c; font-weight: bold;">{error_message}</p>' if error_message else ""
+# ---------------------------------------------------------------------------
+# Shared Base Layout (Logo-Matched Theme: Navy #1A2E5A, Teal #6CC4B5, Blue #6385C2)
+# ---------------------------------------------------------------------------
+BASE_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ page_title }} | {{ clinic.name }}</title>
+  <style>
+    :root {
+      --navy: #1A2E5A;
+      --navy-dark: #122142;
+      --teal: #6CC4B5;
+      --teal-dark: #4FA999;
+      --blue: #6385C2;
+      --mint-bg: #F3FAF8;
+      --surface: #FFFFFF;
+      --border: #DCEBE8;
+      --text: #1F2D3D;
+      --muted: #5A6B7C;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      color: var(--text);
+      background: var(--mint-bg);
+      line-height: 1.6;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+    /* Top Bar */
+    .topbar {
+      background: var(--navy);
+      color: #FFFFFF;
+      font-size: 0.85rem;
+      padding: 8px 0;
+    }
+    .topbar .container {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .topbar span strong { color: var(--teal); }
+
+    /* Header & Nav */
+    header {
+      background: var(--surface);
+      border-bottom: 2px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .nav-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 0;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand img {
+      height: 56px;
+      width: auto;
+      border-radius: 8px;
+      object-fit: contain;
+    }
+    .brand-text .title {
+      font-weight: 800;
+      color: var(--navy);
+      font-size: 1.05rem;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+    }
+    .brand-text .motto {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--teal-dark);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    nav a {
+      font-weight: 600;
+      font-size: 0.94rem;
+      color: var(--navy);
+      padding: 6px 10px;
+      border-radius: 6px;
+      transition: background 0.2s, color 0.2s;
+    }
+    nav a:hover, nav a.active {
+      background: var(--mint-bg);
+      color: var(--teal-dark);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.15s, background 0.2s, box-shadow 0.2s;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-teal {
+      background: var(--teal);
+      color: var(--navy);
+      box-shadow: 0 4px 12px rgba(108, 196, 181, 0.35);
+    }
+    .btn-teal:hover { background: var(--teal-dark); color: #FFFFFF; }
+    .btn-navy {
+      background: var(--navy);
+      color: #FFFFFF;
+    }
+    .btn-navy:hover { background: var(--navy-dark); }
+    .btn-outline {
+      background: #FFFFFF;
+      color: var(--navy);
+      border: 2px solid var(--blue);
+    }
+    .btn-outline:hover { background: var(--blue); color: #FFFFFF; }
+
+    /* Hero & Sections */
+    .hero {
+      background: linear-gradient(135deg, #FFFFFF 0%, #EAF7F4 60%, #E7EFFB 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 48px 0;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.3fr 0.7fr;
+      gap: 32px;
+      align-items: center;
+    }
+    .pill {
+      display: inline-block;
+      background: rgba(99, 133, 194, 0.14);
+      color: var(--navy);
+      border: 1px solid rgba(99, 133, 194, 0.35);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+    h1 {
+      color: var(--navy);
+      font-size: 2.15rem;
+      line-height: 1.2;
+      margin-bottom: 14px;
+    }
+    h2 {
+      color: var(--navy);
+      font-size: 1.6rem;
+      margin-bottom: 10px;
+    }
+    h3 { color: var(--navy); font-size: 1.15rem; margin-bottom: 8px; }
+    .mission-box {
+      background: #FFFFFF;
+      border-left: 5px solid var(--teal);
+      padding: 16px 20px;
+      border-radius: 8px;
+      margin: 18px 0 24px;
+      box-shadow: 0 2px 10px rgba(26, 46, 90, 0.05);
+      color: var(--text);
+      font-size: 1rem;
+    }
+    .hero-logo-card {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(26, 46, 90, 0.07);
+    }
+    .hero-logo-card img {
+      max-width: 240px;
+      width: 100%;
+      height: auto;
+    }
+
+    section { padding: 44px 0; }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 20px;
+      margin-top: 22px;
+    }
+    .card {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--blue);
+      border-radius: 12px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 3px 12px rgba(26, 46, 90, 0.04);
+    }
+    .card:nth-child(odd) { border-top-color: var(--teal); }
+    .card p { color: var(--muted); font-size: 0.95rem; margin-bottom: 16px; }
+    .card-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    /* Tap-to-Open Booking Drawer */
+    .booking-box {
+      background: #FFFFFF;
+      border: 2px solid var(--teal);
+      border-radius: 14px;
+      padding: 26px;
+      box-shadow: 0 8px 24px rgba(26, 46, 90, 0.06);
+    }
+    .booking-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .booking-panel {
+      display: none;
+      margin-top: 22px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+    }
+    .booking-panel.open { display: block; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    label {
+      display: block;
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--navy);
+      margin-bottom: 6px;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #C6D8D5;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(99, 133, 194, 0.18);
+    }
+    .alert-success {
+      background: #E6F7F3;
+      border: 1px solid var(--teal);
+      color: var(--navy);
+      padding: 14px 18px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+      font-weight: 600;
+    }
+
+    /* Footer */
+    footer {
+      background: var(--navy);
+      color: #E6EEF8;
+      padding: 40px 0 24px;
+      margin-top: 40px;
+    }
+    .footer-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 28px;
+      margin-bottom: 24px;
+    }
+    footer h4 { color: var(--teal); margin-bottom: 10px; font-size: 1rem; }
+    footer p, footer li { font-size: 0.9rem; color: #D4E1F5; list-style: none; margin-bottom: 6px; }
+    footer a:hover { color: var(--teal); }
+    .footer-bottom {
+      border-top: 1px solid rgba(255,255,255,0.14);
+      padding-top: 16px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: #B4C6E0;
+    }
+
+    @media (max-width: 780px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      h1 { font-size: 1.75rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="container">
+      <span><strong>Location:</strong> {{ clinic.location }}</span>
+      <span><strong>Motto:</strong> {{ clinic.motto }} | <strong>Tel:</strong> {{ clinic.phone_primary }}</span>
+    </div>
+  </div>
+
+  <header>
+    <div class="container nav-wrap">
+      <a href="{{ url_for('home') }}" class="brand">
+        <img src="{{ url_for('static', filename='logo.jpeg') }}" alt="Innocent Souls Private Clinic Logo">
+        <div class="brand-text">
+          <div class="title">{{ clinic.short_name }}</div>
+          <div class="motto">{{ clinic.motto }}</div>
+        </div>
+      </a>
+      <nav>
+        <a href="{{ url_for('home') }}" class="{{ 'active' if active_nav == 'home' else '' }}">Home</a>
+        <a href="{{ url_for('services_index') }}" class="{{ 'active' if active_nav == 'services' else '' }}">Services</a>
+        <a href="{{ url_for('book_page') }}" class="{{ 'active' if active_nav == 'book' else '' }}">Book Appointment</a>
+        <a href="{{ url_for('contact_page') }}" class="{{ 'active' if active_nav == 'contact' else '' }}">Contact</a>
+        <a href="{{ url_for('book_page', open=1) }}" class="btn btn-teal" style="padding: 8px 16px;">Book Now</a>
+      </nav>
+    </div>
+  </header>
+
+  {{ body_content | safe }}
+
+  <footer>
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <h4>{{ clinic.name }}</h4>
+          <p>{{ clinic.mission }}</p>
+        </div>
+        <div>
+          <h4>Our 7 Core Services</h4>
+          <ul>
+            {% for s in services %}
+              <li><a href="{{ url_for('service_detail', slug=s.slug) }}">{{ s.name }}</a></li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div>
+          <h4>Visit & Contact Us</h4>
+          <p><strong>Address:</strong> {{ clinic.location }}</p>
+          <p><strong>Phone:</strong> {{ clinic.phone_primary }} / {{ clinic.phone_secondary }}</p>
+          <p><strong>Email:</strong> {{ clinic.email }} | {{ clinic.email_secondary }}</p>
+          <p><strong>Hours:</strong> {{ clinic.hours }}</p>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        &copy; {{ year }} {{ clinic.name }} &bull; {{ clinic.motto }}
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    function toggleBookingDetails(preselectDept) {
+      const panel = document.getElementById("booking-details-panel");
+      const btn = document.getElementById("toggle-booking-btn");
+      if (!panel) return;
+      const willOpen = !panel.classList.contains("open") || Boolean(preselectDept);
+      if (willOpen) {
+        panel.classList.add("open");
+        if (btn) btn.textContent = "Hide Booking Details";
+        if (preselectDept) {
+          const select = document.getElementById("department");
+          if (select) select.value = preselectDept;
+        }
+        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } else {
+        panel.classList.remove("open");
+        if (btn) btn.textContent = "Tap to Open Booking Details";
+      }
+    }
+  </script>
+</body>
+</html>
+"""
+
+
+def render_page(page_title: str, active_nav: str, body_html: str) -> str:
+    return render_template_string(
+        BASE_TEMPLATE,
+        page_title=page_title,
+        active_nav=active_nav,
+        body_content=body_html,
+        clinic=CLINIC_INFO,
+        services=SERVICES,
+        year=datetime.now().year,
+    )
+
+
+def render_booking_widget(selected_dept: str = "", start_open: bool = False, confirmation_msg: str = "") -> str:
+    options = []
+    for s in SERVICES:
+        sel = "selected" if s["name"] == selected_dept else ""
+        options.append(f'<option value="{html.escape(s["name"])}" {sel}>{html.escape(s["name"])}</option>')
+
+    alert_html = f'<div class="alert-success">{html.escape(confirmation_msg)}</div>' if confirmation_msg else ""
+    open_cls = "open" if (start_open or confirmation_msg or selected_dept) else ""
+    btn_label = "Hide Booking Details" if open_cls else "Tap to Open Booking Details"
+
     return f"""
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="utf-8">
-            <title>Clinic Admin Login</title>
-        </head>
-        <body style="font-family: Arial, sans-serif; max-width: 420px; margin: 60px auto; padding: 20px;">
-            <h2>Innocent Souls Clinic — Admin Login</h2>
-            <p>Enter your username and clinic passcode to manage appointment bookings.</p>
-            {error_html}
-            <form method="POST" action="/admin" autocomplete="off">
-                <label for="username">Username</label><br>
-                <input
-                    id="username"
-                    type="text"
-                    name="username"
-                    required
-                    autofocus
-                    autocomplete="off"
-                    style="width: 100%; padding: 8px; margin: 8px 0 14px 0; box-sizing: border-box;"
-                >
-                <label for="passcode">Admin Passcode</label><br>
-                <input
-                    id="passcode"
-                    type="password"
-                    name="passcode"
-                    required
-                    autocomplete="new-password"
-                    style="width: 100%; padding: 8px; margin: 8px 0 14px 0; box-sizing: border-box;"
-                >
-                <button type="submit" style="padding: 8px 16px; cursor: pointer;">Sign In</button>
-            </form>
-        </body>
-        </html>
+    <div class="booking-box" id="appointment-booking">
+      {alert_html}
+      <div class="booking-header">
+        <div>
+          <h2 style="margin-bottom:4px;">Appointment Booking</h2>
+          <p style="color:var(--muted);">Tap the button to open the booking details and schedule your visit in Kasungu.</p>
+        </div>
+        <button type="button" id="toggle-booking-btn" class="btn btn-teal" onclick="toggleBookingDetails()">
+          {btn_label}
+        </button>
+      </div>
+
+      <div id="booking-details-panel" class="booking-panel {open_cls}">
+        <form method="POST" action="{url_for('book_page')}">
+          <div class="form-grid">
+            <div>
+              <label for="department">Select Service / Department *</label>
+              <select id="department" name="department" required>
+                <option value="">-- Choose a Department --</option>
+                {''.join(options)}
+              </select>
+            </div>
+            <div>
+              <label for="full_name">Patient Full Name *</label>
+              <input id="full_name" name="full_name" type="text" placeholder="e.g. Chisomo Banda" required>
+            </div>
+            <div>
+              <label for="phone">Phone Number (for SMS Confirmation) *</label>
+              <input id="phone" name="phone" type="tel" placeholder="e.g. 0999123456" required>
+            </div>
+            <div>
+              <label for="preferred_date">Preferred Date *</label>
+              <input id="preferred_date" name="preferred_date" type="date" required>
+            </div>
+            <div>
+              <label for="slot_window">Preferred Time Window *</label>
+              <select id="slot_window" name="slot_window" required>
+                <option value="08:00 - 10:00">Morning (08:00 - 10:00)</option>
+                <option value="10:00 - 13:00">Mid-Day (10:00 - 13:00)</option>
+                <option value="14:00 - 17:00">Afternoon (14:00 - 17:00)</option>
+                <option value="17:00 - 20:00">Evening (17:00 - 20:00)</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:16px;">
+            <label for="notes">Brief Notes or Symptoms (Optional)</label>
+            <textarea id="notes" name="notes" rows="3" placeholder="Any symptoms, pregnancy week, or specific test requested..."></textarea>
+          </div>
+          <div style="margin-top:18px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+            <button type="submit" class="btn btn-navy">Submit Appointment Request</button>
+            <span style="font-size:0.86rem; color:var(--muted);">You will receive an SMS confirmation once our desk confirms your slot.</span>
+          </div>
+        </form>
+      </div>
+    </div>
     """
 
 
-def get_db_connection():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
-def init_db():
-    with get_db_connection() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS appointments (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                patient_name TEXT NOT NULL,
-                phone TEXT NOT NULL,
-                department TEXT NOT NULL,
-                preferred_date TEXT NOT NULL,
-                slot_window TEXT NOT NULL DEFAULT '08:00 - 17:00',
-                status TEXT NOT NULL DEFAULT 'pending_confirmation',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """
-        )
-        conn.commit()
-
-
-init_db()
-
-
-def count_existing_bookings(department: str, preferred_date: str) -> int:
-    with get_db_connection() as conn:
-        row = conn.execute(
-            """
-            SELECT COUNT(*) AS total
-            FROM appointments
-            WHERE department = ?
-              AND preferred_date = ?
-              AND status != 'cancelled'
-            """,
-            (department, preferred_date),
-        ).fetchone()
-    return int(row["total"]) if row else 0
-
-
-def evaluate_with_java(department: str, preferred_date: str, current_bookings: int) -> dict:
-    payload = json.dumps({
-        "department": department,
-        "preferred_date": preferred_date,
-        "current_bookings": current_bookings,
-    }).encode("utf-8")
-
-    req = urlrequest.Request(
-        JAVA_EVALUATE_URL,
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-
-    try:
-        with urlrequest.urlopen(req, timeout=3) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except (URLError, TimeoutError, json.JSONDecodeError):
-        return {
-            "accepted": True,
-            "status": "pending_confirmation",
-            "slot_window": "08:00 - 17:00",
-            "daily_capacity": 30,
-            "current_bookings": current_bookings,
-            "remaining_slots": max(0, 30 - current_bookings - 1),
-        }
-
-
-@app.route("/clinic-info", methods=["GET"])
-def clinic_info():
-    return jsonify(CLINIC_INFO), 200
-
-
-@app.route("/book-appointment", methods=["POST"])
-def book_appointment():
-    patient_name = request.form.get("patient_name", "").strip()
-    phone = request.form.get("phone", "").strip()
-    department = request.form.get("department", "opd").strip().lower()
-    preferred_date = request.form.get("preferred_date", "").strip()
-
-    if department not in CLINIC_INFO["services"]:
-        return jsonify({"error": "Invalid service/department selected."}), 400
-
-    if not patient_name or not phone or not preferred_date:
-        return jsonify({"error": "Name, phone number, and preferred date are required."}), 400
-
-    if preferred_date < date.today().isoformat():
-        return jsonify({"error": "Appointment date cannot be in the past."}), 400
-
-    current_bookings = count_existing_bookings(department, preferred_date)
-    java_decision = evaluate_with_java(department, preferred_date, current_bookings)
-
-    if java_decision.get("status") == "closed_sunday":
-        return jsonify({
-            "error": "Scheduled clinic bookings are closed on Sundays. Please pick another date.",
-            "scheduling": java_decision,
-        }), 400
-
-    status = java_decision.get("status", "pending_confirmation")
-    slot_window = java_decision.get("slot_window", "08:00 - 17:00")
-
-    with get_db_connection() as conn:
-        cursor = conn.execute(
-            """
-            INSERT INTO appointments (patient_name, phone, department, preferred_date, slot_window, status)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (patient_name, phone, department, preferred_date, slot_window, status),
-        )
-        conn.commit()
-        appointment_id = cursor.lastrowid
-
-    booking = {
-        "id": appointment_id,
-        "patient_name": patient_name,
-        "phone": phone,
-        "department": department,
-        "service_name": CLINIC_INFO["services"][department],
-        "preferred_date": preferred_date,
-        "slot_window": slot_window,
-        "status": status,
-    }
-
-    reply_message = (
-        f"Appointment saved for {CLINIC_INFO['name']} ({CLINIC_INFO['location']})."
-        if status == "pending_confirmation"
-        else f"Daily capacity reached for {CLINIC_INFO['services'][department]}; added to the waitlist."
-    )
-
-    return jsonify({
-        "message": reply_message,
-        "booking": booking,
-        "scheduling": java_decision,
-    }), 201
-
-
-@app.route("/appointments", methods=["GET"])
-def list_appointments():
-    with get_db_connection() as conn:
-        rows = conn.execute(
-            """
-            SELECT id, patient_name, phone, department, preferred_date, slot_window, status, created_at
-            FROM appointments
-            ORDER BY preferred_date ASC, id DESC
-            """
-        ).fetchall()
-
-    appointments = [dict(row) for row in rows]
-    return jsonify({"count": len(appointments), "appointments": appointments}), 200
-
-
-@app.route("/", methods=["GET"])
+# ---------------------------------------------------------------------------
+# Public Website Routes
+# ---------------------------------------------------------------------------
+@app.route("/")
 def home():
-    return send_from_directory(".", "index.html")
+    cards_html = []
+    for s in SERVICES:
+        cards_html.append(
+            f"""
+            <div class="card">
+              <div>
+                <span class="pill">{html.escape(s['short'])}</span>
+                <h3>{html.escape(s['name'])}</h3>
+                <p>{html.escape(s['summary'])}</p>
+              </div>
+              <div class="card-actions">
+                <a href="{url_for('service_detail', slug=s['slug'])}" class="btn btn-outline" style="padding:8px 14px; font-size:0.88rem;">Learn More</a>
+                <button type="button" class="btn btn-teal" style="padding:8px 14px; font-size:0.88rem;" onclick="toggleBookingDetails('{html.escape(s['name'])}')">Book Service</button>
+              </div>
+            </div>
+            """
+        )
+
+    body = f"""
+    <div class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="pill">{html.escape(CLINIC_INFO['location'])}</span>
+          <h1>{html.escape(CLINIC_INFO['name'])}</h1>
+          <div class="mission-box">
+            <strong>Our Mission:</strong> {html.escape(CLINIC_INFO['mission'])}
+          </div>
+          <div style="display:flex; gap:12px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-teal" onclick="toggleBookingDetails()">Tap to Open Booking Details</button>
+            <a href="{url_for('services_index')}" class="btn btn-navy">Explore Our 7 Services</a>
+            <a href="{url_for('contact_page')}" class="btn btn-outline">Contact &amp; Directions</a>
+          </div>
+        </div>
+        <div class="hero-logo-card">
+          <img src="{url_for('static', filename='logo.jpeg')}" alt="Innocent Souls Medical Private Clinic Logo">
+        </div>
+      </div>
+    </div>
+
+    <section>
+      <div class="container">
+        {render_booking_widget()}
+      </div>
+    </section>
+
+    <section style="padding-top:10px;">
+      <div class="container">
+        <h2>Our Clinical &amp; Diagnostic Services</h2>
+        <p style="color:var(--muted);">Comprehensive, patient-centered healthcare under one roof in Kasungu town.</p>
+        <div class="grid-3">
+          {''.join(cards_html)}
+        </div>
+      </div>
+    </section>
+    """
+    return render_page("Home", "home", body)
+
+
+@app.route("/services")
+def services_index():
+    cards_html = []
+    for s in SERVICES:
+        bullets = "".join(f"<li>&bull; {html.escape(h)}</li>" for h in s["highlights"])
+        cards_html.append(
+            f"""
+            <div class="card">
+              <div>
+                <span class="pill">{html.escape(s['short'])}</span>
+                <h3>{html.escape(s['name'])}</h3>
+                <p>{html.escape(s['summary'])}</p>
+                <ul style="list-style:none; font-size:0.88rem; color:var(--text); margin-bottom:16px;">
+                  {bullets}
+                </ul>
+              </div>
+              <div class="card-actions">
+                <a href="{url_for('service_detail', slug=s['slug'])}" class="btn btn-navy" style="padding:9px 15px; font-size:0.88rem;">Full Service Page</a>
+                <a href="{url_for('book_page', dept=s['name'], open=1)}" class="btn btn-teal" style="padding:9px 15px; font-size:0.88rem;">Book {html.escape(s['short'])}</a>
+              </div>
+            </div>
+            """
+        )
+
+    body = f"""
+    <div class="hero" style="padding:36px 0;">
+      <div class="container">
+        <span class="pill">7 Specialized Departments</span>
+        <h1>Medical Services at Innocent Souls Clinic</h1>
+        <p style="max-width:760px; color:var(--muted);">{html.escape(CLINIC_INFO['mission'])}</p>
+      </div>
+    </div>
+    <section>
+      <div class="container">
+        <div class="grid-3">
+          {''.join(cards_html)}
+        </div>
+      </div>
+    </section>
+    """
+    return render_page("Our Services", "services", body)
+
+
+@app.route("/services/<slug>")
+def service_detail(slug: str):
+    service = SERVICES_BY_SLUG.get(slug)
+    if not service:
+        return redirect(url_for("services_index"))
+
+    bullets = "".join(
+        f'<li style="padding:8px 0; border-bottom:1px solid var(--border);"><strong>&#10003;</strong> {html.escape(item)}</li>'
+        for item in service["highlights"]
+    )
+    other_links = "".join(
+        f'<a href="{url_for("service_detail", slug=s["slug"])}" class="btn btn-outline" style="padding:7px 13px; font-size:0.85rem;">{html.escape(s["name"])}</a>'
+        for s in SERVICES
+        if s["slug"] != slug
+    )
+
+    body = f"""
+    <div class="hero" style="padding:36px 0;">
+      <div class="container">
+        <span class="pill">{html.escape(service['short'])} Department</span>
+        <h1>{html.escape(service['name'])}</h1>
+        <p style="font-size:1.1rem; color:var(--navy); font-weight:600;">{html.escape(service['tagline'])}</p>
+      </div>
+    </div>
+
+    <section>
+      <div class="container">
+        <div class="card" style="margin-bottom:28px;">
+          <div>
+            <h2>About Our {html.escape(service['name'])} Service</h2>
+            <p style="font-size:1.02rem; color:var(--text);">{html.escape(service['summary'])}</p>
+            <h3 style="margin-top:16px;">What We Provide</h3>
+            <ul style="list-style:none; margin-bottom:18px;">
+              {bullets}
+            </ul>
+            <p style="background:var(--mint-bg); padding:12px 16px; border-radius:8px; color:var(--navy);">
+              <strong>Department Hours:</strong> {html.escape(service['hours'])} &bull; <strong>Location:</strong> {html.escape(CLINIC_INFO['location'])}
+            </p>
+          </div>
+          <div class="card-actions" style="margin-top:16px;">
+            <button type="button" class="btn btn-teal" onclick="toggleBookingDetails('{html.escape(service['name'])}')">
+              Tap to Open Booking Details for {html.escape(service['name'])}
+            </button>
+            <a href="{url_for('contact_page')}" class="btn btn-outline">Ask a Question</a>
+          </div>
+        </div>
+
+        {render_booking_widget(selected_dept=service['name'], start_open=False)}
+
+        <div style="margin-top:34px;">
+          <h3>Explore Other Departments</h3>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+            {other_links}
+          </div>
+        </div>
+      </div>
+    </section>
+    """
+    return render_page(service["name"], "services", body)
+
+
+@app.route("/book", methods=["GET", "POST"])
+def book_page():
+    confirmation_msg = ""
+    selected_dept = request.args.get("dept", "").strip()
+    start_open = request.args.get("open", "") == "1"
+
+    if request.method == "POST":
+        full_name = request.form.get("full_name", "").strip()
+        phone = request.form.get("phone", "").strip()
+        department = request.form.get("department", "").strip()
+        preferred_date = request.form.get("preferred_date", "").strip()
+        slot_window = request.form.get("slot_window", "").strip()
+        notes = request.form.get("notes", "").strip()
+
+        if full_name and phone and department and preferred_date and slot_window:
+            created_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+            with get_db_connection() as conn:
+                cur = conn.execute(
+                    """
+                    INSERT INTO appointments
+                    (full_name, phone, department, preferred_date, slot_window, notes, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+                    """,
+                    (full_name, phone, department, preferred_date, slot_window, notes, created_at),
+                )
+                booking_id = cur.lastrowid
+                conn.commit()
+            confirmation_msg = (
+                f"Thank you, {full_name}! Your appointment request (Booking #{booking_id}) for "
+                f"{department} on {preferred_date} ({slot_window}) has been received. "
+                f"We will send an SMS confirmation to {phone} shortly."
+            )
+            selected_dept = department
+            start_open = True
+
+    body = f"""
+    <div class="hero" style="padding:36px 0;">
+      <div class="container">
+        <span class="pill">Fast Online Scheduling</span>
+        <h1>Book an Appointment</h1>
+        <p style="color:var(--muted);">Tap the button below to open the booking details and select your preferred department and time.</p>
+      </div>
+    </div>
+    <section>
+      <div class="container">
+        {render_booking_widget(selected_dept=selected_dept, start_open=start_open, confirmation_msg=confirmation_msg)}
+      </div>
+    </section>
+    """
+    return render_page("Book Appointment", "book", body)
+
+
+@app.route("/contact")
+def contact_page():
+    body = f"""
+    <div class="hero" style="padding:36px 0;">
+      <div class="container">
+        <span class="pill">We Are Here to Help</span>
+        <h1>Contact Information &amp; Location</h1>
+        <p style="color:var(--muted);">Reach out to {html.escape(CLINIC_INFO['name'])} in Kasungu for inquiries, emergencies, or appointment support.</p>
+      </div>
+    </div>
+
+    <section>
+      <div class="container">
+        <div class="grid-3">
+          <div class="card">
+            <div>
+              <span class="pill">Physical Location</span>
+              <h3>Where to Find Us</h3>
+              <p style="color:var(--text); font-weight:600;">{html.escape(CLINIC_INFO['location'])}</p>
+              <p>Conveniently located right in Kasungu town directly opposite Kasungu Stadium for easy access by patients and families.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div>
+              <span class="pill">Phone &amp; Email</span>
+              <h3>Direct Clinic Contacts</h3>
+              <p style="color:var(--text);"><strong>Primary Line:</strong> {html.escape(CLINIC_INFO['phone_primary'])}</p>
+              <p style="color:var(--text);"><strong>Alternative Line:</strong> {html.escape(CLINIC_INFO['phone_secondary'])}</p>
+              <p style="color:var(--text);"><strong>Primary Email:</strong> {html.escape(CLINIC_INFO['email'])}</p>
+              <p style="color:var(--text);"><strong>Official Email:</strong> {html.escape(CLINIC_INFO['email_secondary'])}</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div>
+              <span class="pill">Operating Hours</span>
+              <h3>When We Are Open</h3>
+              <p style="color:var(--text);">{html.escape(CLINIC_INFO['hours'])}</p>
+              <p><strong>Motto:</strong> {html.escape(CLINIC_INFO['motto'])}</p>
+            </div>
+            <div class="card-actions">
+              <a href="{url_for('book_page', open=1)}" class="btn btn-teal">Open Booking Details</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    """
+    return render_page("Contact Us", "contact", body)
+
+
+# ---------------------------------------------------------------------------
+# Admin Dashboard & Booking Confirmation Routes (Preserved)
+# ---------------------------------------------------------------------------
+def is_admin_logged_in() -> bool:
+    return bool(session.get("is_admin"))
 
 
 @app.route("/admin", methods=["GET", "POST"])
 def admin_bookings():
-    expected_username = os.environ.get("ADMIN_USERNAME", "admin")
-    admin_key = os.environ.get("ADMIN_KEY")
-
     if request.method == "POST":
-        submitted_username = request.form.get("username", "").strip()
-        submitted_passcode = request.form.get("passcode", "")
-        username_ok = hmac.compare_digest(submitted_username, expected_username)
-        passcode_ok = bool(admin_key) and hmac.compare_digest(submitted_passcode, admin_key)
-        if username_ok and passcode_ok:
+        username = request.form.get("username", "").strip()
+        passcode = request.form.get("passcode", "").strip()
+        if username == ADMIN_USERNAME and passcode == ADMIN_PASSCODE:
             session["is_admin"] = True
-            session["admin_username"] = submitted_username
+            session["admin_username"] = username
             return redirect(url_for("admin_bookings"))
-        return render_login_page("Invalid username or passcode. Please try again."), 401
+        return render_login_page("Invalid username or passcode.")
 
     if not is_admin_logged_in():
-        return render_login_page(), 200
+        return render_login_page()
 
     notice = session.pop("admin_notice", "")
+    with get_db_connection() as conn:
+        rows = conn.execute("SELECT * FROM appointments ORDER BY id DESC").fetchall()
+
+    table_rows = []
+    for r in rows:
+        action_cell = (
+            f'<form method="POST" action="{url_for("confirm_booking", booking_id=r["id"])}">'
+            f'<button type="submit" style="background:#6CC4B5;color:#1A2E5A;border:none;padding:6px 12px;border-radius:6px;font-weight:bold;cursor:pointer;">Confirm &amp; Send SMS</button>'
+            f"</form>"
+            if r["status"] != "confirmed"
+            else '<span style="color:#2e7d32;font-weight:bold;">Confirmed</span>'
+        )
+        table_rows.append(
+            f"<tr>"
+            f"<td>#{r['id']}</td>"
+            f"<td>{html.escape(r['full_name'])}</td>"
+            f"<td>{html.escape(r['phone'])}</td>"
+            f"<td>{html.escape(r['department'])}</td>"
+            f"<td>{html.escape(r['preferred_date'])} ({html.escape(r['slot_window'])})</td>"
+            f"<td>{html.escape(r['notes'] or '')}</td>"
+            f"<td>{html.escape(r['status'])}</td>"
+            f"<td>{action_cell}</td>"
+            f"</tr>"
+        )
+
     notice_html = (
-        f'<div style="background: #ecfdf5; border: 1px solid #10b981; color: #065f46; '
-        f'padding: 10px 14px; margin: 14px 0; max-width: 1000px; border-radius: 4px;">{notice}</div>'
-        if notice else ""
+        f'<div style="background:#E6F7F3;border:1px solid #6CC4B5;color:#1A2E5A;padding:12px;border-radius:8px;margin-bottom:16px;font-weight:bold;">{html.escape(notice)}</div>'
+        if notice
+        else ""
     )
 
-    with get_db_connection() as conn:
-        bookings = conn.execute("SELECT * FROM appointments ORDER BY id DESC").fetchall()
-
-    rows_html = ""
-    for b in bookings:
-        status = b["status"]
-        service_name = CLINIC_INFO["services"].get(b["department"], b["department"])
-        if status == "pending_confirmation":
-            action_cell = f"""
-                <form method="POST" action="/admin/confirm/{b['id']}" style="display:inline;">
-                    <button type="submit">Confirm</button>
-                </form>
-            """
-        elif status == "confirmed":
-            action_cell = "Confirmed"
-        else:
-            action_cell = status
-
-        rows_html += f"""
-            <tr>
-                <td>{b['id']}</td>
-                <td>{b['patient_name']}</td>
-                <td>{b['phone']}</td>
-                <td>{service_name}</td>
-                <td>{b['preferred_date']}</td>
-                <td>{b['slot_window']}</td>
-                <td>{status}</td>
-                <td>{action_cell}</td>
-            </tr>
-        """
-
     return f"""
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="utf-8">
-            <title>Clinic Booking Confirmations</title>
-        </head>
-        <body style="font-family: Arial, sans-serif; padding: 20px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; max-width: 1000px;">
-                <h2 style="margin: 0;">Innocent Souls Clinic — Booking Confirmations</h2>
-                <form method="POST" action="/admin/logout" style="margin: 0;">
-                    <button type="submit">Log Out</button>
-                </form>
-            </div>
-            {notice_html}
-            <br>
-            <table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; width: 100%; max-width: 1000px;">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Patient</th>
-                        <th>Phone</th>
-                        <th>Department</th>
-                        <th>Date</th>
-                        <th>Slot</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows_html if rows_html else "<tr><td colspan='8'>No bookings yet.</td></tr>"}
-                </tbody>
-            </table>
-        </body>
-        </html>
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <title>Admin Bookings - {html.escape(CLINIC_INFO['short_name'])}</title>
+    </head>
+    <body style="font-family:Arial,sans-serif;max-width:1050px;margin:30px auto;padding:0 16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+        <h2 style="color:#1A2E5A;">{html.escape(CLINIC_INFO['short_name'])} &ndash; Appointment Bookings</h2>
+        <div style="display:flex;gap:10px;">
+          <a href="{url_for('home')}" style="padding:8px 14px;background:#6385C2;color:#fff;border-radius:6px;text-decoration:none;">View Website</a>
+          <form method="POST" action="{url_for('admin_logout')}">
+            <button type="submit" style="padding:8px 14px;background:#1A2E5A;color:#fff;border:none;border-radius:6px;cursor:pointer;">Logout</button>
+          </form>
+        </div>
+      </div>
+      {notice_html}
+      <table border="1" cellpadding="10" cellspacing="0" style="width:100%;border-collapse:collapse;border-color:#DCEBE8;">
+        <thead style="background:#1A2E5A;color:#fff;">
+          <tr>
+            <th>ID</th><th>Patient</th><th>Phone</th><th>Department</th><th>Date &amp; Slot</th><th>Notes</th><th>Status</th><th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {''.join(table_rows) if table_rows else '<tr><td colspan="8" style="text-align:center;">No bookings yet.</td></tr>'}
+        </tbody>
+      </table>
+    </body>
+    </html>
+    """
+
+
+def render_login_page(error_message: str = "") -> str:
+    err = f'<p style="color:#b91c1c;font-weight:bold;">{html.escape(error_message)}</p>' if error_message else ""
+    return f"""
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"><title>Clinic Admin Login</title></head>
+    <body style="font-family:Arial,sans-serif;max-width:420px;margin:60px auto;padding:20px;">
+      <h2 style="color:#1A2E5A;">Innocent Souls Clinic &ndash; Admin Login</h2>
+      <p>Enter your username and clinic passcode to manage appointment bookings.</p>
+      {err}
+      <form method="POST" action="{url_for('admin_bookings')}" autocomplete="off">
+        <label for="username">Username</label><br>
+        <input id="username" type="text" name="username" required style="width:100%;padding:8px;margin:8px 0 14px;box-sizing:border-box;">
+        <label for="passcode">Admin Passcode</label><br>
+        <input id="passcode" type="password" name="passcode" required style="width:100%;padding:8px;margin:8px 0 16px;box-sizing:border-box;">
+        <button type="submit" style="width:100%;padding:10px;background:#1A2E5A;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">Sign In</button>
+      </form>
+    </body>
+    </html>
     """
 
 
 @app.route("/admin/confirm/<int:booking_id>", methods=["POST"])
-def confirm_booking(booking_id):
+def confirm_booking(booking_id: int):
     if not is_admin_logged_in():
         return redirect(url_for("admin_bookings"))
 
     with get_db_connection() as conn:
-        booking = conn.execute(
-            "SELECT * FROM appointments WHERE id = ?",
-            (booking_id,),
-        ).fetchone()
-
+        booking = conn.execute("SELECT * FROM appointments WHERE id = ?", (booking_id,)).fetchone()
         if not booking:
             session["admin_notice"] = f"Booking #{booking_id} was not found."
             return redirect(url_for("admin_bookings"))
 
-        conn.execute(
-            "UPDATE appointments SET status = 'confirmed' WHERE id = ?",
-            (booking_id,),
-        )
+        conn.execute("UPDATE appointments SET status = 'confirmed' WHERE id = ?", (booking_id,))
         conn.commit()
 
     _, status_detail = send_booking_confirmed_sms(booking["phone"], booking)
-    session["admin_notice"] = f"Booking #{booking_id} confirmed — {status_detail}"
+    session["admin_notice"] = f"Booking #{booking_id} confirmed – {status_detail}"
     return redirect(url_for("admin_bookings"))
 
 
@@ -455,6 +1142,7 @@ def admin_logout():
     return redirect(url_for("admin_bookings"))
 
 
+init_db()
+
 if __name__ == "__main__":
-    init_db()
     app.run(host="0.0.0.0", port=5000, debug=True)
