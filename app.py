@@ -172,6 +172,16 @@ def get_db_connection() -> sqlite3.Connection:
 
 
 def init_db() -> None:
+    expected_columns = {
+        "full_name": "TEXT NOT NULL DEFAULT ''",
+        "phone": "TEXT NOT NULL DEFAULT ''",
+        "department": "TEXT NOT NULL DEFAULT ''",
+        "preferred_date": "TEXT NOT NULL DEFAULT ''",
+        "slot_window": "TEXT NOT NULL DEFAULT ''",
+        "notes": "TEXT",
+        "status": "TEXT NOT NULL DEFAULT 'pending'",
+        "created_at": "TEXT NOT NULL DEFAULT ''",
+    }
     with get_db_connection() as conn:
         conn.execute(
             """
@@ -188,12 +198,15 @@ def init_db() -> None:
             )
             """
         )
-        cols = {
+        existing_cols = {
             row["name"] if isinstance(row, sqlite3.Row) else row[1]
             for row in conn.execute("PRAGMA table_info(appointments)").fetchall()
         }
-        if "full_name" not in cols:
-            conn.execute("ALTER TABLE appointments ADD COLUMN full_name TEXT")
+        for col_name, col_def in expected_columns.items():
+            if col_name not in existing_cols:
+                conn.execute(
+                    f"ALTER TABLE appointments ADD COLUMN {col_name} {col_def}"
+                )
         conn.commit()
 
 
