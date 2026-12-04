@@ -188,6 +188,12 @@ def init_db() -> None:
             )
             """
         )
+        cols = {
+            row["name"] if isinstance(row, sqlite3.Row) else row[1]
+            for row in conn.execute("PRAGMA table_info(appointments)").fetchall()
+        }
+        if "full_name" not in cols:
+            conn.execute("ALTER TABLE appointments ADD COLUMN full_name TEXT")
         conn.commit()
 
 
