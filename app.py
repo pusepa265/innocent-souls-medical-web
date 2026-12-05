@@ -1138,7 +1138,10 @@ def render_login_page(error_message: str = "") -> str:
     <html>
     <head><meta charset="utf-8"><title>Clinic Admin Login</title></head>
     <body style="font-family:Arial,sans-serif;max-width:420px;margin:60px auto;padding:20px;">
-      <h2 style="color:#1A2E5A;">Innocent Souls Clinic &ndash; Admin Login</h2>
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+  <img src="/static/logo.jpeg" alt="Innocent Souls Clinic Logo" style="height:44px;width:auto;object-fit:contain;border-radius:6px;">
+  <h2 style="margin:0;color:#1A2E5A;">Innocent Souls Clinic &ndash; Admin Login</h2>
+</div>
       <p>Enter your username and clinic passcode to manage appointment bookings.</p>
       {err}
       <form method="POST" action="{url_for('admin_bookings')}" autocomplete="off">
