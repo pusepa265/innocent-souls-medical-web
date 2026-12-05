@@ -1102,15 +1102,19 @@ def admin_bookings():
       <title>Admin Bookings - {html.escape(CLINIC_INFO['short_name'])}</title>
     </head>
     <body style="font-family:Arial,sans-serif;max-width:1050px;margin:30px auto;padding:0 16px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-        <h2 style="color:#1A2E5A;">{html.escape(CLINIC_INFO['short_name'])} &ndash; Appointment Bookings</h2>
-        <div style="display:flex;gap:10px;">
-          <a href="{url_for('home')}" style="padding:8px 14px;background:#6385C2;color:#fff;border-radius:6px;text-decoration:none;">View Website</a>
-          <form method="POST" action="{url_for('admin_logout')}">
-            <button type="submit" style="padding:8px 14px;background:#1A2E5A;color:#fff;border:none;border-radius:6px;cursor:pointer;">Logout</button>
-          </form>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+  <div style="display:flex;align-items:center;gap:12px;">
+    <img src="/static/logo.jpeg" alt="{html.escape(CLINIC_INFO['short_name'])} Logo" style="height:44px;width:auto;object-fit:contain;border-radius:6px;">
+    <h2 style="margin:0;color:#1A2E5A;">{html.escape(CLINIC_INFO['short_name'])} &ndash; Appointment Bookings</h2>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <a href="{url_for('home')}" style="padding:8px 14px;background:#6385C2;color:#fff;border-radius:6px;text-decoration:none;">View Website</a>
+    <form method="POST" action="{url_for('admin_logout')}" style="margin:0;">
+      <button type="submit" style="padding:8px 14px;background:#1A2E5A;color:#fff;border:none;border-radius:6px;cursor:pointer;">Logout</button>
+    </form>
+  </div>
+</div>
         </div>
-      </div>
       {notice_html}
       <table border="1" cellpadding="10" cellspacing="0" style="width:100%;border-collapse:collapse;border-color:#DCEBE8;">
         <thead style="background:#1A2E5A;color:#fff;">
