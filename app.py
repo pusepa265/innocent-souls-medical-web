@@ -21,11 +21,12 @@ CLINIC_INFO = {
     "name": "Innocent Souls Medical Private Clinic Limited",
     "short_name": "Innocent Souls Private Clinic",
     "motto": "We care, God heals",
-    "location": "Kasungu Town, opposite Kasungu Stadium",
-    "phone_primary": "+265 999 000 000",
-    "phone_secondary": "+265 888 000 000",
-    "email": "info@innocentsoulsclinic.mw",
-    "email_secondary": "innocentsoulsmedicalprivatelim@gmail.com",
+   "location": "Kasungu Town, opposite Kasungu Stadium",
+        "postal_address": "P.O. Box 182, Kasungu",
+        "phone_primary": "+265998789800",
+        "phone_secondary": "+265882312132",
+        "email": "nicksonchalira633@gmail.com",
+        "email_secondary": "innocentsoulsmedicalprivatelim@gmail.com",
     "hours": "OPD & Diagnostics: Mon – Sun, 07:30 – 20:00 | Maternity, In-Patient & Emergency: 24/7",
     "mission": (
         "Delivering compassionate, high quality care in Kasungu where dedicated hands meet "
