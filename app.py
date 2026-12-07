@@ -37,6 +37,24 @@ CLINIC_INFO = {
         "and serve. We are saved to serve."
     ),
 }
+CONSULTATION_FEE_MWK = int(os.environ.get("CONSULTATION_FEE_MWK", "3000"))
+
+PAYMENT_CHANNELS = {
+    "airtel_money": {
+        "label": "Airtel Money",
+        "code_info": os.environ.get(
+            "AIRTEL_MONEY_MERCHANT_INFO",
+            "Pay MWK 3,000 via Airtel Money (or set AIRTEL_MONEY_MERCHANT_INFO)",
+        ),
+    },
+    "tnm_mpamba": {
+        "label": "TNM Mpamba",
+        "code_info": os.environ.get(
+            "TNM_MPAMBA_MERCHANT_INFO",
+            "Pay MWK 3,000 via TNM Mpamba (or set TNM_MPAMBA_MERCHANT_INFO)",
+        ),
+    },
+}
 
 SERVICES = [
     {
