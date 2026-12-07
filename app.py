@@ -198,6 +198,17 @@ def init_db() -> None:
                 created_at TEXT NOT NULL
             )
             """
+            conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS patients (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+                phone TEXT NOT NULL UNIQUE,
+                email TEXT,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
         )
         existing_cols = {
             row["name"] if isinstance(row, sqlite3.Row) else row[1]
@@ -945,7 +956,7 @@ def book_page():
                     row["name"] if isinstance(row, sqlite3.Row) else row[1]
                     for row in conn.execute("PRAGMA table_info(appointments)").fetchall()
                 }
-                if "patient_name" in table_cols:
+             if "patient_name" in table_cols:
                     cur = conn.execute(
                         """
                         INSERT INTO appointments
@@ -959,12 +970,24 @@ def book_page():
                         """
                         INSERT INTO appointments
                         (full_name, phone, department, preferred_date, slot_window, notes, status, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
                         """,
                         (full_name, phone, department, preferred_date, slot_window, notes, created_at),
                     )
                 booking_id = cur.lastrowid
                 conn.commit()
+                try:
+                    send_booking_admin_alert({
+                        "id": booking_id,
+                        "patient_name": full_name,
+                        "phone": phone,
+                        "department": department,
+                        "date": preferred_date,
+                        "slot": slot_window,
+                        "notes": notes,
+                    })
+                except Exception as exc:
+                    print(f"Admin email notification failed: {exc}")
             confirmation_msg = (
                 f"Thank you, {full_name}! Your appointment request (Booking #{booking_id}) for "
                 f"{department} on {preferred_date} ({slot_window}) has been received. "
