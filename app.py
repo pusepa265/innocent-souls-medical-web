@@ -854,21 +854,64 @@ def render_booking_widget(selected_dept: str = "", start_open: bool = False, con
               <label for="payment_reference">Mobile Money Transaction ID / Reference (Optional)</label>
               <input id="payment_reference" name="payment_reference" type="text" placeholder="e.g. MP261207.0915.A12345 or leave blank">
             </div>
-          </div>
-          <div style="margin-top:16px;">
-            <label for="notes">Brief Notes or Symptoms (Optional)</label>
-            <textarea id="notes" name="notes" rows="3" placeholder="Any symptoms, pregnancy week, or specific test requested..."></textarea>
-          </div>
-          <div style="margin-top:18px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
-           <button type="submit" class="btn btn-navy">Submit Appointment Request (MWK {CONSULTATION_FEE_MWK:,})</button>
-            <span style="font-size:0.86rem; color:var(--muted);">You will receive an SMS confirmation once our desk confirms your slot.</span>
-          </div>
-        </form>
-      </div>
+            <div style="margin-top:12px;">
+                    <label for="payer_phone">Mobile Money Number Used to Pay *</label>
+                    <input id="payer_phone" name="payer_phone" type="tel" placeholder="e.g. 0990000000 or +265990000000" required>
+                </div>
+                <input type="hidden" id="pin_confirmed" name="pin_confirmed" value="0">
+                <div id="pin-auth-box" style="display:none; margin-top:14px; padding:14px; border:1px solid var(--teal); border-radius:10px; background:#F8FAFC;">
+                    <div style="font-weight:700; color:var(--navy); margin-bottom:6px;">Authorize Payment PIN</div>
+                    <p id="pin-prompt-summary" style="font-size:0.9rem; color:var(--muted); margin:0 0 10px 0;"></p>
+                    <label for="payment_pin">Enter Mobile Money PIN</label>
+                    <input id="payment_pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Enter PIN to authorize">
+                    <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap;">
+                        <button type="button" id="confirm-pin-btn" class="btn btn-teal" onclick="completePinAuthorization()">Confirm PIN &amp; Initiate Booking</button>
+                        <button type="button" class="btn" style="background:#E2E8F0; color:var(--navy);" onclick="cancelPinAuthorization()">Change Number / Method</button>
+                    </div>
+                </div>
+                <div style="margin-top:16px;">
+                    <label for="notes">Brief Notes or Symptoms (Optional)</label>
+                    <textarea id="notes" name="notes" rows="3" placeholder="Any symptoms, pregnancy week, or specific test requested..."></textarea>
+                </div>
+                <div style="margin-top:18px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+                    <button type="button" id="pay-booking-btn" class="btn btn-navy" onclick="openPinAuthorization()">Pay &amp; Book Appointment (MWK {CONSULTATION_FEE_MWK:,})</button>
+                    <span style="font-size:0.86rem; color:var(--muted);">Enter your payment number, tap Pay &amp; Book to confirm PIN, then await admin confirmation.</span>
+                </div>
+            </form>
+        </div>
     </div>
+    <script>
+    function openPinAuthorization() {
+        const form = document.querySelector('#booking-details-panel form');
+        if (!form.reportValidity()) return;
+        const methodEl = document.querySelector('input[name="payment_method"]:checked');
+        const payerPhone = document.getElementById('payer_phone').value.trim();
+        const methodLabel = methodEl && methodEl.value === 'tnm_mpamba' ? 'TNM Mpamba' : 'Airtel Money';
+        document.getElementById('pin-prompt-summary').textContent =
+            `Confirm PIN for ${methodLabel} number ${payerPhone} to initiate MWK {CONSULTATION_FEE_MWK:,} consultation payment.`;
+        document.getElementById('pin-auth-box').style.display = 'block';
+        document.getElementById('payment_pin').focus();
+    }
+    function cancelPinAuthorization() {
+        document.getElementById('pin_confirmed').value = '0';
+        document.getElementById('payment_pin').value = '';
+        document.getElementById('pin-auth-box').style.display = 'none';
+    }
+    function completePinAuthorization() {
+        const pinInput = document.getElementById('payment_pin');
+        const pinVal = pinInput.value.trim();
+        if (!/^\d{4,6}$/.test(pinVal)) {
+            alert('Please enter a valid 4 to 6 digit mobile money PIN.');
+            pinInput.focus();
+            return;
+        }
+        document.getElementById('pin_confirmed').value = '1';
+        pinInput.value = '';
+        document.querySelector('#booking-details-panel form').submit();
+    }
+    </script>
     """
-
-
+            
 # ---------------------------------------------------------------------------
 # Public Website Routes
 # ---------------------------------------------------------------------------
