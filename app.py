@@ -911,6 +911,7 @@ def render_booking_widget(selected_dept: str = "", start_open: bool = False, con
     }
     </script>
     """
+
             
 # ---------------------------------------------------------------------------
 # Public Website Routes
