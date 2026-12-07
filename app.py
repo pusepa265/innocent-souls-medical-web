@@ -6,13 +6,11 @@ import smtplib
 import sqlite3
 from datetime import datetime
 from email.message import EmailMessage
-from functools import wraps
 from urllib import error as urlerror
 from urllib import parse as urlparse
 from urllib import request as urlrequest
 
 from flask import Flask, redirect, render_template_string, request, session, url_for
-from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "innocent-souls-clinic-secret-2026")
@@ -178,7 +176,6 @@ def get_db_connection() -> sqlite3.Connection:
 
 def init_db() -> None:
     expected_columns = {
-        "patient_id": "INTEGER",
         "full_name": "TEXT NOT NULL DEFAULT ''",
         "phone": "TEXT NOT NULL DEFAULT ''",
         "department": "TEXT NOT NULL DEFAULT ''",
@@ -193,7 +190,6 @@ def init_db() -> None:
             """
             CREATE TABLE IF NOT EXISTS appointments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                patient_id INTEGER,
                 full_name TEXT NOT NULL,
                 phone TEXT NOT NULL,
                 department TEXT NOT NULL,
@@ -229,45 +225,6 @@ def init_db() -> None:
         conn.commit()
 
 
-def normalize_mw_phone(phone: str) -> str:
-    cleaned = re.sub(r"[^\d+]", "", (phone or "").strip())
-    if not cleaned:
-        return ""
-    if cleaned.startswith("+"):
-        return cleaned
-    if cleaned.startswith("0") and len(cleaned) >= 9:
-        return "+265" + cleaned[1:]
-    if cleaned.startswith("265"):
-        return "+" + cleaned
-    return cleaned
-
-
-def get_current_patient() -> sqlite3.Row | None:
-    patient_id = session.get("patient_id")
-    if not patient_id:
-        return None
-    with get_db_connection() as conn:
-        return conn.execute(
-            "SELECT id, full_name, phone, email, created_at FROM patients WHERE id = ?",
-            (patient_id,),
-        ).fetchone()
-
-
-def patient_required(view_func):
-    @wraps(view_func)
-    def wrapper(*args, **kwargs):
-        if not session.get("patient_id"):
-            next_url = request.full_path if request.query_string else request.path
-            session["patient_notice"] = (
-                "Please create an account or sign in to your Innocent Souls Med account "
-                "before booking an appointment."
-            )
-            return redirect(url_for("patient_login", next=next_url))
-        return view_func(*args, **kwargs)
-
-    return wrapper
-
-
 def send_booking_admin_alert(booking_data: dict) -> None:
     smtp_email = os.environ.get("SMTP_EMAIL", "").strip()
     smtp_password = os.environ.get("SMTP_APP_PASSWORD", "").strip()
@@ -286,7 +243,6 @@ def send_booking_admin_alert(booking_data: dict) -> None:
     msg.set_content(
         f"A new appointment request has been submitted:\n\n"
         f"Booking ID: #{booking_data.get('id')}\n"
-        f"Patient ID: {booking_data.get('patient_id') or 'N/A'}\n"
         f"Patient Name: {booking_data.get('patient_name')}\n"
         f"Phone: {booking_data.get('phone')}\n"
         f"Department: {booking_data.get('department')}\n"
@@ -298,6 +254,19 @@ def send_booking_admin_alert(booking_data: dict) -> None:
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
         server.login(smtp_email, smtp_password)
         server.send_message(msg)
+
+
+def normalize_mw_phone(phone: str) -> str:
+    cleaned = re.sub(r"[^\d+]", "", (phone or "").strip())
+    if not cleaned:
+        return ""
+    if cleaned.startswith("+"):
+        return cleaned
+    if cleaned.startswith("0") and len(cleaned) >= 9:
+        return "+265" + cleaned[1:]
+    if cleaned.startswith("265"):
+        return "+" + cleaned
+    return cleaned
 
 
 def send_booking_confirmed_sms(raw_phone: str, booking: sqlite3.Row) -> tuple[bool, str]:
@@ -452,7 +421,7 @@ BASE_TEMPLATE = """
     nav {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 16px;
       flex-wrap: wrap;
     }
     nav a {
@@ -466,15 +435,6 @@ BASE_TEMPLATE = """
     nav a:hover, nav a.active {
       background: var(--mint-bg);
       color: var(--teal-dark);
-    }
-    .patient-chip {
-      font-size: 0.85rem;
-      font-weight: 700;
-      color: var(--navy);
-      background: #EAF7F4;
-      border: 1px solid var(--teal);
-      padding: 5px 10px;
-      border-radius: 999px;
     }
 
     /* Buttons */
@@ -591,15 +551,14 @@ BASE_TEMPLATE = """
     .card p { color: var(--muted); font-size: 0.95rem; margin-bottom: 16px; }
     .card-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
-    /* Tap-to-Open Booking Drawer & Auth Cards */
-    .booking-box, .auth-card {
+    /* Tap-to-Open Booking Drawer */
+    .booking-box {
       background: #FFFFFF;
       border: 2px solid var(--teal);
       border-radius: 14px;
       padding: 26px;
       box-shadow: 0 8px 24px rgba(26, 46, 90, 0.06);
     }
-    .auth-card { max-width: 540px; margin: 0 auto; }
     .booking-header {
       display: flex;
       align-items: center;
@@ -647,30 +606,6 @@ BASE_TEMPLATE = """
       border-radius: 10px;
       margin-bottom: 18px;
       font-weight: 600;
-    }
-    .alert-error {
-      background: #FEF2F2;
-      border: 1px solid #FCA5A5;
-      color: #991B1B;
-      padding: 14px 18px;
-      border-radius: 10px;
-      margin-bottom: 18px;
-      font-weight: 600;
-    }
-    .history-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 14px;
-      font-size: 0.9rem;
-    }
-    .history-table th, .history-table td {
-      border: 1px solid var(--border);
-      padding: 10px;
-      text-align: left;
-    }
-    .history-table th {
-      background: var(--navy);
-      color: #FFFFFF;
     }
 
     /* Footer */
@@ -725,15 +660,7 @@ BASE_TEMPLATE = """
         <a href="{{ url_for('services_index') }}" class="{{ 'active' if active_nav == 'services' else '' }}">Services</a>
         <a href="{{ url_for('book_page') }}" class="{{ 'active' if active_nav == 'book' else '' }}">Book Appointment</a>
         <a href="{{ url_for('contact_page') }}" class="{{ 'active' if active_nav == 'contact' else '' }}">Contact</a>
-        {% if current_patient %}
-          <span class="patient-chip">{{ current_patient['full_name'] }}</span>
-          <form method="POST" action="{{ url_for('patient_logout') }}" style="display:inline;margin:0;">
-            <button type="submit" class="btn btn-outline" style="padding: 7px 14px; font-size: 0.88rem;">Sign Out</button>
-          </form>
-        {% else %}
-          <a href="{{ url_for('patient_login') }}" class="{{ 'active' if active_nav == 'patient_login' else '' }}">Patient Login</a>
-          <a href="{{ url_for('patient_register') }}" class="btn btn-teal" style="padding: 8px 16px;">Create Account</a>
-        {% endif %}
+        <a href="{{ url_for('book_page', open=1) }}" class="btn btn-teal" style="padding: 8px 16px;">Book Now</a>
       </nav>
     </div>
   </header>
@@ -802,61 +729,27 @@ def render_page(page_title: str, active_nav: str, body_html: str) -> str:
         body_content=body_html,
         clinic=CLINIC_INFO,
         services=SERVICES,
-        current_patient=get_current_patient(),
         year=datetime.now().year,
     )
 
 
-def render_booking_widget(
-    selected_dept: str = "",
-    start_open: bool = False,
-    confirmation_msg: str = "",
-    error_msg: str = "",
-    patient: sqlite3.Row | None = None,
-) -> str:
-    alert_html = f'<div class="alert-success">{html.escape(confirmation_msg)}</div>' if confirmation_msg else ""
-    err_html = f'<div class="alert-error">{html.escape(error_msg)}</div>' if error_msg else ""
-
-    if not patient:
-        login_target = url_for("patient_login", next=url_for("book_page", dept=selected_dept, open=1))
-        register_target = url_for("patient_register", next=url_for("book_page", dept=selected_dept, open=1))
-        return f"""
-        <div class="booking-box" id="appointment-booking">
-          {alert_html}
-          {err_html}
-          <div class="booking-header">
-            <div>
-              <h2 style="margin-bottom:4px;">Patient Account Required to Book</h2>
-              <p style="color:var(--muted);">
-                Please create an Innocent Souls Med account first or log in so your patient profile and appointment history are saved in our database.
-              </p>
-            </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <a href="{register_target}" class="btn btn-teal">Create Patient Account</a>
-              <a href="{login_target}" class="btn btn-navy">Patient Login</a>
-            </div>
-          </div>
-        </div>
-        """
-
+def render_booking_widget(selected_dept: str = "", start_open: bool = False, confirmation_msg: str = "") -> str:
     options = []
     for s in SERVICES:
         sel = "selected" if s["name"] == selected_dept else ""
         options.append(f'<option value="{html.escape(s["name"])}" {sel}>{html.escape(s["name"])}</option>')
 
-    open_cls = "open" if (start_open or confirmation_msg or error_msg or selected_dept) else ""
+    alert_html = f'<div class="alert-success">{html.escape(confirmation_msg)}</div>' if confirmation_msg else ""
+    open_cls = "open" if (start_open or confirmation_msg or selected_dept) else ""
     btn_label = "Hide Booking Details" if open_cls else "Tap to Open Booking Details"
 
     return f"""
     <div class="booking-box" id="appointment-booking">
       {alert_html}
-      {err_html}
       <div class="booking-header">
         <div>
           <h2 style="margin-bottom:4px;">Appointment Booking</h2>
-          <p style="color:var(--muted);">
-            Signed in as <strong>{html.escape(patient['full_name'])}</strong> ({html.escape(patient['phone'])}). Tap the button to schedule your visit in Kasungu.
-          </p>
+          <p style="color:var(--muted);">Tap the button to open the booking details and schedule your visit in Kasungu.</p>
         </div>
         <button type="button" id="toggle-booking-btn" class="btn btn-teal" onclick="toggleBookingDetails()">
           {btn_label}
@@ -875,11 +768,11 @@ def render_booking_widget(
             </div>
             <div>
               <label for="full_name">Patient Full Name *</label>
-              <input id="full_name" name="full_name" type="text" value="{html.escape(patient['full_name'])}" required>
+              <input id="full_name" name="full_name" type="text" placeholder="e.g. Chisomo Banda" required>
             </div>
             <div>
               <label for="phone">Phone Number (for SMS Confirmation) *</label>
-              <input id="phone" name="phone" type="tel" value="{html.escape(patient['phone'])}" required>
+              <input id="phone" name="phone" type="tel" placeholder="e.g. 0999123456" required>
             </div>
             <div>
               <label for="preferred_date">Preferred Date *</label>
@@ -910,210 +803,12 @@ def render_booking_widget(
 
 
 # ---------------------------------------------------------------------------
-# Patient Registration & Login Routes
-# ---------------------------------------------------------------------------
-@app.route("/patient/register", methods=["GET", "POST"])
-def patient_register():
-    next_url = request.args.get("next") or request.form.get("next") or url_for("book_page", open=1)
-    if not next_url.startswith("/"):
-        next_url = url_for("book_page", open=1)
-
-    notice = session.pop("patient_notice", "")
-    error_msg = ""
-
-    if request.method == "POST":
-        full_name = request.form.get("full_name", "").strip()
-        raw_phone = request.form.get("phone", "").strip()
-        email = request.form.get("email", "").strip()
-        password = request.form.get("password", "")
-        confirm_password = request.form.get("confirm_password", "")
-        phone = normalize_mw_phone(raw_phone)
-
-        if not (full_name and phone and password):
-            error_msg = "Please enter your full name, phone number, and password."
-        elif len(password) < 6:
-            error_msg = "Password must be at least 6 characters long."
-        elif password != confirm_password:
-            error_msg = "Passwords do not match."
-        else:
-            created_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-            password_hash = generate_password_hash(password)
-            try:
-                with get_db_connection() as conn:
-                    cur = conn.execute(
-                        """
-                        INSERT INTO patients (full_name, phone, email, password_hash, created_at)
-                        VALUES (?, ?, ?, ?, ?)
-                        """,
-                        (full_name, phone, email or None, password_hash, created_at),
-                    )
-                    conn.commit()
-                    patient_id = cur.lastrowid
-                session["patient_id"] = patient_id
-                session["patient_name"] = full_name
-                session["patient_notice"] = (
-                    f"Welcome, {full_name}! Your Innocent Souls Med account has been created. "
-                    "You can now book your appointment below."
-                )
-                return redirect(next_url)
-            except sqlite3.IntegrityError:
-                error_msg = (
-                    f"An account with phone number {phone} already exists. Please sign in instead."
-                )
-
-    notice_html = f'<div class="alert-success">{html.escape(notice)}</div>' if notice else ""
-    err_html = f'<div class="alert-error">{html.escape(error_msg)}</div>' if error_msg else ""
-    login_link = url_for("patient_login", next=next_url)
-
-    body = f"""
-    <div class="hero" style="padding:36px 0;">
-      <div class="container">
-        <span class="pill">Patient Portal</span>
-        <h1>Create Your Innocent Souls Med Account</h1>
-        <p style="color:var(--muted);">Register once to store your patient profile in our database and book clinic appointments.</p>
-      </div>
-    </div>
-    <section>
-      <div class="container">
-        <div class="auth-card">
-          {notice_html}
-          {err_html}
-          <form method="POST" action="{url_for('patient_register')}">
-            <input type="hidden" name="next" value="{html.escape(next_url)}">
-            <div style="margin-bottom:14px;">
-              <label for="full_name">Full Name *</label>
-              <input id="full_name" name="full_name" type="text" placeholder="e.g. Chisomo Banda" required>
-            </div>
-            <div style="margin-bottom:14px;">
-              <label for="phone">Phone Number *</label>
-              <input id="phone" name="phone" type="tel" placeholder="e.g. 0999123456 or +265999123456" required>
-            </div>
-            <div style="margin-bottom:14px;">
-              <label for="email">Email Address (Optional)</label>
-              <input id="email" name="email" type="email" placeholder="e.g. patient@example.com">
-            </div>
-            <div style="margin-bottom:14px;">
-              <label for="password">Create Password (min. 6 characters) *</label>
-              <input id="password" name="password" type="password" required>
-            </div>
-            <div style="margin-bottom:18px;">
-              <label for="confirm_password">Confirm Password *</label>
-              <input id="confirm_password" name="confirm_password" type="password" required>
-            </div>
-            <button type="submit" class="btn btn-teal" style="width:100%;">Create Account &amp; Continue to Booking</button>
-          </form>
-          <p style="margin-top:16px;font-size:0.92rem;color:var(--muted);text-align:center;">
-            Already have an account? <a href="{login_link}" style="color:var(--navy);font-weight:700;text-decoration:underline;">Sign in here</a>
-          </p>
-        </div>
-      </div>
-    </section>
-    """
-    return render_page("Create Patient Account", "patient_register", body)
-
-
-@app.route("/patient/login", methods=["GET", "POST"])
-def patient_login():
-    next_url = request.args.get("next") or request.form.get("next") or url_for("book_page", open=1)
-    if not next_url.startswith("/"):
-        next_url = url_for("book_page", open=1)
-
-    notice = session.pop("patient_notice", "")
-    error_msg = ""
-
-    if request.method == "POST":
-        raw_phone = request.form.get("phone", "").strip()
-        password = request.form.get("password", "")
-        phone = normalize_mw_phone(raw_phone)
-
-        if not (phone and password):
-            error_msg = "Please enter your phone number and password."
-        else:
-            with get_db_connection() as conn:
-                patient = conn.execute(
-                    "SELECT * FROM patients WHERE phone = ?",
-                    (phone,),
-                ).fetchone()
-            if patient and check_password_hash(patient["password_hash"], password):
-                session["patient_id"] = patient["id"]
-                session["patient_name"] = patient["full_name"]
-                session["patient_notice"] = f"Signed in as {patient['full_name']}."
-                return redirect(next_url)
-            error_msg = "Invalid phone number or password."
-
-    notice_html = f'<div class="alert-success">{html.escape(notice)}</div>' if notice else ""
-    err_html = f'<div class="alert-error">{html.escape(error_msg)}</div>' if error_msg else ""
-    register_link = url_for("patient_register", next=next_url)
-
-    body = f"""
-    <div class="hero" style="padding:36px 0;">
-      <div class="container">
-        <span class="pill">Patient Portal</span>
-        <h1>Patient Login</h1>
-        <p style="color:var(--muted);">Sign in to your Innocent Souls Med account to schedule and view your appointments.</p>
-      </div>
-    </div>
-    <section>
-      <div class="container">
-        <div class="auth-card">
-          {notice_html}
-          {err_html}
-          <form method="POST" action="{url_for('patient_login')}">
-            <input type="hidden" name="next" value="{html.escape(next_url)}">
-            <div style="margin-bottom:14px;">
-              <label for="phone">Phone Number *</label>
-              <input id="phone" name="phone" type="tel" placeholder="e.g. 0999123456 or +265999123456" required>
-            </div>
-            <div style="margin-bottom:18px;">
-              <label for="password">Password *</label>
-              <input id="password" name="password" type="password" required>
-            </div>
-            <button type="submit" class="btn btn-navy" style="width:100%;">Sign In to Book Appointment</button>
-          </form>
-          <p style="margin-top:16px;font-size:0.92rem;color:var(--muted);text-align:center;">
-            New to Innocent Souls Med? <a href="{register_link}" style="color:var(--teal-dark);font-weight:700;text-decoration:underline;">Create a patient account first</a>
-          </p>
-        </div>
-      </div>
-    </section>
-    """
-    return render_page("Patient Login", "patient_login", body)
-
-
-@app.route("/patient/logout", methods=["POST"])
-def patient_logout():
-    session.pop("patient_id", None)
-    session.pop("patient_name", None)
-    session["patient_notice"] = "You have been signed out of your patient account."
-    return redirect(url_for("patient_login"))
-
-
-# ---------------------------------------------------------------------------
 # Public Website Routes
 # ---------------------------------------------------------------------------
 @app.route("/")
 def home():
-    patient = get_current_patient()
-    notice = session.pop("patient_notice", "")
-    notice_html = (
-        f'<div class="container" style="padding-top:24px;"><div class="alert-success">{html.escape(notice)}</div></div>'
-        if notice
-        else ""
-    )
-
     cards_html = []
     for s in SERVICES:
-        if patient:
-            book_action = (
-                f'<button type="button" class="btn btn-teal" style="padding:8px 14px; font-size:0.88rem;" '
-                f'onclick="toggleBookingDetails(\'{html.escape(s[\'name\'])}\')">Book Service</button>'
-            )
-        else:
-            book_action = (
-                f'<a href="{url_for("patient_register", next=url_for("book_page", dept=s["name"], open=1))}" '
-                f'class="btn btn-teal" style="padding:8px 14px; font-size:0.88rem;">Create Account to Book</a>'
-            )
-
         cards_html.append(
             f"""
             <div class="card">
@@ -1124,21 +819,13 @@ def home():
               </div>
               <div class="card-actions">
                 <a href="{url_for('service_detail', slug=s['slug'])}" class="btn btn-outline" style="padding:8px 14px; font-size:0.88rem;">Learn More</a>
-                {book_action}
+                <button type="button" class="btn btn-teal" style="padding:8px 14px; font-size:0.88rem;" onclick="toggleBookingDetails('{html.escape(s['name'])}')">Book Service</button>
               </div>
             </div>
             """
         )
 
-    hero_cta = (
-        '<button type="button" class="btn btn-teal" onclick="toggleBookingDetails()">Tap to Open Booking Details</button>'
-        if patient
-        else f'<a href="{url_for("patient_register")}" class="btn btn-teal">Create Account &amp; Book</a>'
-        f' <a href="{url_for("patient_login")}" class="btn btn-outline">Patient Login</a>'
-    )
-
     body = f"""
-    {notice_html}
     <div class="hero">
       <div class="container hero-grid">
         <div>
@@ -1148,7 +835,7 @@ def home():
             <strong>Our Mission:</strong> {html.escape(CLINIC_INFO['mission'])}
           </div>
           <div style="display:flex; gap:12px; flex-wrap:wrap;">
-            {hero_cta}
+            <button type="button" class="btn btn-teal" onclick="toggleBookingDetails()">Tap to Open Booking Details</button>
             <a href="{url_for('services_index')}" class="btn btn-navy">Explore Our 7 Services</a>
             <a href="{url_for('contact_page')}" class="btn btn-outline">Contact &amp; Directions</a>
           </div>
@@ -1161,7 +848,7 @@ def home():
 
     <section>
       <div class="container">
-        {render_booking_widget(patient=patient)}
+        {render_booking_widget()}
       </div>
     </section>
 
@@ -1180,15 +867,9 @@ def home():
 
 @app.route("/services")
 def services_index():
-    patient = get_current_patient()
     cards_html = []
     for s in SERVICES:
         bullets = "".join(f"<li>&bull; {html.escape(h)}</li>" for h in s["highlights"])
-        book_href = (
-            url_for("book_page", dept=s["name"], open=1)
-            if patient
-            else url_for("patient_register", next=url_for("book_page", dept=s["name"], open=1))
-        )
         cards_html.append(
             f"""
             <div class="card">
@@ -1202,7 +883,7 @@ def services_index():
               </div>
               <div class="card-actions">
                 <a href="{url_for('service_detail', slug=s['slug'])}" class="btn btn-navy" style="padding:9px 15px; font-size:0.88rem;">Full Service Page</a>
-                <a href="{book_href}" class="btn btn-teal" style="padding:9px 15px; font-size:0.88rem;">Book {html.escape(s['short'])}</a>
+                <a href="{url_for('book_page', dept=s['name'], open=1)}" class="btn btn-teal" style="padding:9px 15px; font-size:0.88rem;">Book {html.escape(s['short'])}</a>
               </div>
             </div>
             """
@@ -1233,7 +914,6 @@ def service_detail(slug: str):
     if not service:
         return redirect(url_for("services_index"))
 
-    patient = get_current_patient()
     bullets = "".join(
         f'<li style="padding:8px 0; border-bottom:1px solid var(--border);"><strong>&#10003;</strong> {html.escape(item)}</li>'
         for item in service["highlights"]
@@ -1242,14 +922,6 @@ def service_detail(slug: str):
         f'<a href="{url_for("service_detail", slug=s["slug"])}" class="btn btn-outline" style="padding:7px 13px; font-size:0.85rem;">{html.escape(s["name"])}</a>'
         for s in SERVICES
         if s["slug"] != slug
-    )
-
-    detail_book_btn = (
-        f'<button type="button" class="btn btn-teal" onclick="toggleBookingDetails(\'{html.escape(service[\'name\'])}\')">'
-        f'Tap to Open Booking Details for {html.escape(service[\'name\'])}</button>'
-        if patient
-        else f'<a href="{url_for("patient_register", next=url_for("book_page", dept=service["name"], open=1))}" class="btn btn-teal">'
-        f'Create Account to Book {html.escape(service["name"])}</a>'
     )
 
     body = f"""
@@ -1276,12 +948,14 @@ def service_detail(slug: str):
             </p>
           </div>
           <div class="card-actions" style="margin-top:16px;">
-            {detail_book_btn}
+            <button type="button" class="btn btn-teal" onclick="toggleBookingDetails('{html.escape(service['name'])}')">
+              Tap to Open Booking Details for {html.escape(service['name'])}
+            </button>
             <a href="{url_for('contact_page')}" class="btn btn-outline">Ask a Question</a>
           </div>
         </div>
 
-        {render_booking_widget(selected_dept=service['name'], start_open=False, patient=patient)}
+        {render_booking_widget(selected_dept=service['name'], start_open=False)}
 
         <div style="margin-top:34px;">
           <h3>Explore Other Departments</h3>
@@ -1296,17 +970,14 @@ def service_detail(slug: str):
 
 
 @app.route("/book", methods=["GET", "POST"])
-@patient_required
 def book_page():
-    patient = get_current_patient()
-    confirmation_msg = session.pop("patient_notice", "")
-    error_msg = ""
+    confirmation_msg = ""
     selected_dept = request.args.get("dept", "").strip()
     start_open = request.args.get("open", "") == "1"
 
     if request.method == "POST":
-        full_name = request.form.get("full_name", "").strip() or patient["full_name"]
-        phone = normalize_mw_phone(request.form.get("phone", "").strip()) or patient["phone"]
+        full_name = request.form.get("full_name", "").strip()
+        phone = request.form.get("phone", "").strip()
         department = request.form.get("department", "").strip()
         preferred_date = request.form.get("preferred_date", "").strip()
         slot_window = request.form.get("slot_window", "").strip()
@@ -1315,10 +986,6 @@ def book_page():
         if full_name and phone and department and preferred_date and slot_window:
             created_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
             with get_db_connection() as conn:
-                conn.execute(
-                    "UPDATE patients SET full_name = ?, phone = ? WHERE id = ?",
-                    (full_name, phone, patient["id"]),
-                )
                 table_cols = {
                     row["name"] if isinstance(row, sqlite3.Row) else row[1]
                     for row in conn.execute("PRAGMA table_info(appointments)").fetchall()
@@ -1327,27 +994,25 @@ def book_page():
                     cur = conn.execute(
                         """
                         INSERT INTO appointments
-                        (patient_id, patient_name, full_name, phone, department, preferred_date, slot_window, notes, status, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                        (patient_name, full_name, phone, department, preferred_date, slot_window, notes, status, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
                         """,
-                        (patient["id"], full_name, full_name, phone, department, preferred_date, slot_window, notes, created_at),
+                        (full_name, full_name, phone, department, preferred_date, slot_window, notes, created_at),
                     )
                 else:
                     cur = conn.execute(
                         """
                         INSERT INTO appointments
-                        (patient_id, full_name, phone, department, preferred_date, slot_window, notes, status, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                        (full_name, phone, department, preferred_date, slot_window, notes, status, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
                         """,
-                        (patient["id"], full_name, phone, department, preferred_date, slot_window, notes, created_at),
+                        (full_name, phone, department, preferred_date, slot_window, notes, created_at),
                     )
                 booking_id = cur.lastrowid
                 conn.commit()
-                patient = get_current_patient()
                 try:
                     send_booking_admin_alert({
                         "id": booking_id,
-                        "patient_id": patient["id"],
                         "patient_name": full_name,
                         "phone": phone,
                         "department": department,
@@ -1359,65 +1024,23 @@ def book_page():
                     print(f"Admin email notification failed: {exc}")
             confirmation_msg = (
                 f"Thank you, {full_name}! Your appointment request (Booking #{booking_id}) for "
-                f"{department} on {preferred_date} ({slot_window}) has been saved to your patient profile. "
+                f"{department} on {preferred_date} ({slot_window}) has been received. "
                 f"We will send an SMS confirmation to {phone} shortly."
             )
             selected_dept = department
             start_open = True
-        else:
-            error_msg = "Please fill in all required appointment fields before submitting."
-            start_open = True
-
-    with get_db_connection() as conn:
-        my_bookings = conn.execute(
-            "SELECT * FROM appointments WHERE patient_id = ? ORDER BY id DESC",
-            (patient["id"],),
-        ).fetchall()
-
-    if my_bookings:
-        history_rows = "".join(
-            f"<tr>"
-            f"<td>#{b['id']}</td>"
-            f"<td>{html.escape(b['department'])}</td>"
-            f"<td>{html.escape(b['preferred_date'])} ({html.escape(b['slot_window'])})</td>"
-            f"<td>{html.escape(b['status'])}</td>"
-            f"<td>{html.escape(b['notes'] or '')}</td>"
-            f"</tr>"
-            for b in my_bookings
-        )
-        history_html = f"""
-        <div class="card" style="margin-top:26px;">
-          <div>
-            <h3>Your Saved Appointments</h3>
-            <table class="history-table">
-              <thead>
-                <tr>
-                  <th>ID</th><th>Department</th><th>Date &amp; Slot</th><th>Status</th><th>Notes</th>
-                </tr>
-              </thead>
-              <tbody>{history_rows}</tbody>
-            </table>
-          </div>
-        </div>
-        """
-    else:
-        history_html = ""
 
     body = f"""
     <div class="hero" style="padding:36px 0;">
       <div class="container">
-        <span class="pill">Patient Booking Portal</span>
+        <span class="pill">Fast Online Scheduling</span>
         <h1>Book an Appointment</h1>
-        <p style="color:var(--muted);">
-          Account: <strong>{html.escape(patient['full_name'])}</strong> ({html.escape(patient['phone'])}) &bull;
-          Tap below to schedule your visit in Kasungu.
-        </p>
+        <p style="color:var(--muted);">Tap the button below to open the booking details and select your preferred department and time.</p>
       </div>
     </div>
     <section>
       <div class="container">
-        {render_booking_widget(selected_dept=selected_dept, start_open=start_open, confirmation_msg=confirmation_msg, error_msg=error_msg, patient=patient)}
-        {history_html}
+        {render_booking_widget(selected_dept=selected_dept, start_open=start_open, confirmation_msg=confirmation_msg)}
       </div>
     </section>
     """
@@ -1500,7 +1123,6 @@ def admin_bookings():
     notice = session.pop("admin_notice", "")
     with get_db_connection() as conn:
         rows = conn.execute("SELECT * FROM appointments ORDER BY id DESC").fetchall()
-        patient_count = conn.execute("SELECT COUNT(*) AS cnt FROM patients").fetchone()["cnt"]
 
     table_rows = []
     for r in rows:
@@ -1544,7 +1166,6 @@ def admin_bookings():
           <h2 style="margin:0;color:#1A2E5A;">{html.escape(CLINIC_INFO['short_name'])} &ndash; Appointment Bookings</h2>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
-          <span style="padding:6px 12px;background:#EAF7F4;color:#1A2E5A;border-radius:6px;font-weight:bold;">Registered Patients: {patient_count}</span>
           <a href="{url_for('home')}" style="padding:8px 14px;background:#6385C2;color:#fff;border-radius:6px;text-decoration:none;">View Website</a>
           <form method="POST" action="{url_for('admin_logout')}" style="margin:0;">
             <button type="submit" style="padding:8px 14px;background:#1A2E5A;color:#fff;border:none;border-radius:6px;cursor:pointer;">Logout</button>
