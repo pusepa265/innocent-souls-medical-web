@@ -202,11 +202,19 @@ def init_db() -> None:
         "notes": "TEXT",
         "status": "TEXT NOT NULL DEFAULT 'pending'",
         "created_at": "TEXT NOT NULL DEFAULT ''",
+        "consultation_fee_mwk": f"INTEGER NOT NULL DEFAULT {CONSULTATION_FEE_MWK}",
+        "payment_method": "TEXT NOT NULL DEFAULT 'airtel_money'",
+        "payment_reference": "TEXT",
+        "payment_status": "TEXT NOT NULL DEFAULT 'pending_payment'",
     }
     with get_db_connection() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS appointments (
+            consultation_fee_mwk INTEGER NOT NULL DEFAULT 3000,
+                payment_method TEXT NOT NULL DEFAULT 'airtel_money',
+                payment_reference TEXT,
+                payment_status TEXT NOT NULL DEFAULT 'pending_payment',
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 full_name TEXT NOT NULL,
                 phone TEXT NOT NULL,
@@ -258,6 +266,11 @@ def send_booking_admin_alert(booking_data: dict) -> None:
     msg["Subject"] = f"New Appointment Request #{booking_data.get('id')} - {CLINIC_INFO['short_name']}"
     msg["From"] = smtp_email
     msg["To"] = admin_notify_email
+    raw_method = (booking_data.get("payment_method") or "airtel_money").strip()
+    channel_label = PAYMENT_CHANNELS.get(raw_method, {}).get("label", raw_method)
+    fee_amount = booking_data.get("consultation_fee_mwk", CONSULTATION_FEE_MWK)
+    payment_ref = booking_data.get("payment_reference") or "Not provided"
+    payment_state = booking_data.get("payment_status") or "pending_payment"
     msg.set_content(
         f"A new appointment request has been submitted:\n\n"
         f"Booking ID: #{booking_data.get('id')}\n"
@@ -267,6 +280,10 @@ def send_booking_admin_alert(booking_data: dict) -> None:
         f"Preferred Date: {booking_data.get('date')}\n"
         f"Time Slot: {booking_data.get('slot')}\n"
         f"Notes: {booking_data.get('notes') or 'None'}\n"
+        f"Consultation Fee: MWK {fee_amount:,}\n"
+        f"Payment Method: {channel_label}\n"
+        f"Payment Reference: {payment_ref}\n"
+        f"Payment Status: {payment_state}\n"
     )
 
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
@@ -806,12 +823,44 @@ def render_booking_widget(selected_dept: str = "", start_open: bool = False, con
               </select>
             </div>
           </div>
+          <div style="margin-top:16px; background:#F3FAF8; border:1px solid var(--teal); border-radius:10px; padding:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; padding-bottom:10px; border-bottom:1px dashed #B9DFD8;">
+              <div>
+                <strong>Consultation Fee</strong>
+                <div style="font-size:0.86rem; color:var(--muted);">Select Airtel Money or TNM Mpamba for your MWK {CONSULTATION_FEE_MWK:,} fee.</div>
+              </div>
+              <div style="font-size:1.15rem; font-weight:800; color:var(--navy);">MWK {CONSULTATION_FEE_MWK:,}</div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+              <label style="display:flex; align-items:flex-start; gap:10px; background:#fff; border:1px solid #C6D8D5; border-radius:8px; padding:12px; cursor:pointer; font-weight:normal;">
+                <input type="radio" name="payment_method" value="airtel_money" checked required style="width:auto; margin-top:3px;">
+                <span>
+                  <strong style="display:block; color:var(--navy);">Airtel Money</strong>
+                  <small style="display:block; color:var(--muted);">{html.escape(PAYMENT_CHANNELS["airtel_money"]["code_info"])}</small>
+                </span>
+              </label>
+
+              <label style="display:flex; align-items:flex-start; gap:10px; background:#fff; border:1px solid #C6D8D5; border-radius:8px; padding:12px; cursor:pointer; font-weight:normal;">
+                <input type="radio" name="payment_method" value="tnm_mpamba" required style="width:auto; margin-top:3px;">
+                <span>
+                  <strong style="display:block; color:var(--navy);">TNM Mpamba</strong>
+                  <small style="display:block; color:var(--muted);">{html.escape(PAYMENT_CHANNELS["tnm_mpamba"]["code_info"])}</small>
+                </span>
+              </label>
+            </div>
+
+            <div style="margin-top:12px;">
+              <label for="payment_reference">Mobile Money Transaction ID / Reference (Optional)</label>
+              <input id="payment_reference" name="payment_reference" type="text" placeholder="e.g. MP261207.0915.A12345 or leave blank">
+            </div>
+          </div>
           <div style="margin-top:16px;">
             <label for="notes">Brief Notes or Symptoms (Optional)</label>
             <textarea id="notes" name="notes" rows="3" placeholder="Any symptoms, pregnancy week, or specific test requested..."></textarea>
           </div>
           <div style="margin-top:18px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
-            <button type="submit" class="btn btn-navy">Submit Appointment Request</button>
+           <button type="submit" class="btn btn-navy">Submit Appointment Request (MWK {CONSULTATION_FEE_MWK:,})</button>
             <span style="font-size:0.86rem; color:var(--muted);">You will receive an SMS confirmation once our desk confirms your slot.</span>
           </div>
         </form>
@@ -1000,6 +1049,11 @@ def book_page():
         preferred_date = request.form.get("preferred_date", "").strip()
         slot_window = request.form.get("slot_window", "").strip()
         notes = request.form.get("notes", "").strip()
+        payment_method = request.form.get("payment_method", "airtel_money").strip()
+        if payment_method not in PAYMENT_CHANNELS:
+            payment_method = "airtel_money"
+        payment_reference = request.form.get("payment_reference", "").strip()
+        payment_status = "reference_submitted" if payment_reference else "pending_payment"
 
         if full_name and phone and department and preferred_date and slot_window:
             created_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
@@ -1012,19 +1066,19 @@ def book_page():
                     cur = conn.execute(
                         """
                         INSERT INTO appointments
-                        (patient_name, full_name, phone, department, preferred_date, slot_window, notes, status, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
-                        """,
-                        (full_name, full_name, phone, department, preferred_date, slot_window, notes, created_at),
+                        (patient_name, full_name, phone, department, preferred_date, slot_window, notes, consultation_fee_mwk, payment_method, payment_reference, payment_status, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                    """,
+                    (full_name, full_name, phone, department, preferred_date, slot_window, notes, CONSULTATION_FEE_MWK, payment_method, payment_reference or None, payment_status, created_at),
                     )
                 else:
                     cur = conn.execute(
                         """
                         INSERT INTO appointments
-                        (full_name, phone, department, preferred_date, slot_window, notes, status, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
-                        """,
-                        (full_name, phone, department, preferred_date, slot_window, notes, created_at),
+                       (full_name, phone, department, preferred_date, slot_window, notes, consultation_fee_mwk, payment_method, payment_reference, payment_status, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                    """,
+                    (full_name, phone, department, preferred_date, slot_window, notes, CONSULTATION_FEE_MWK, payment_method, payment_reference or None, payment_status, created_at),
                     )
                 booking_id = cur.lastrowid
                 conn.commit()
@@ -1037,6 +1091,10 @@ def book_page():
                         "date": preferred_date,
                         "slot": slot_window,
                         "notes": notes,
+                        "consultation_fee_mwk": CONSULTATION_FEE_MWK,
+                "payment_method": payment_method,
+                "payment_reference": payment_reference,
+                "payment_status": payment_status,
                     })
                 except Exception as exc:
                     print(f"Admin email notification failed: {exc}")
