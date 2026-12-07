@@ -194,11 +194,13 @@ def init_db() -> None:
                 preferred_date TEXT NOT NULL,
                 slot_window TEXT NOT NULL,
                 notes TEXT,
-                status TEXT NOT NULL DEFAULT 'pending',
+             status TEXT NOT NULL DEFAULT 'pending',
                 created_at TEXT NOT NULL
             )
             """
-            conn.execute(
+        )
+     )
+        conn.execute(
             """
             CREATE TABLE IF NOT EXISTS patients (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
