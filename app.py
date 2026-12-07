@@ -199,7 +199,6 @@ def init_db() -> None:
             )
             """
         )
-     )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS patients (
