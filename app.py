@@ -2078,6 +2078,28 @@ def admin_doctors_activity():
         )
     )
 
+@app.route("/admin/doctors/<int:doctor_id>/delete", methods=["POST"])
+@_admin_required
+def admin_delete_doctor(doctor_id):
+    if not _is_admin_logged_in():
+        return redirect(url_for("admin_login"))
+    conn = _doc_db()
+    try:
+        doc = conn.execute("SELECT id, full_name, email FROM doctors WHERE id = ?", (doctor_id,)).fetchone()
+        if doc:
+            conn.execute("DELETE FROM doctors WHERE id = ?", (doctor_id,))
+            conn.commit()
+            if session.get("doctor_id") == doctor_id:
+                for k in ("doctor_id", "doctor_email", "doctor_name"):
+                    session.pop(k, None)
+            session["admin_notice"] = f"Deleted doctor account: Dr. {doc['full_name']} ({doc['email']})"
+        else:
+            session["admin_notice"] = "Doctor account not found."
+    finally:
+        conn.close()
+    return redirect(url_for("admin_dashboard"))
+
+
 @app.route("/admin/dashboard")
 @_admin_required
 def admin_dashboard():
@@ -2110,7 +2132,7 @@ def admin_dashboard():
         conn.close()
 
     doc_rows = "".join(
-        f'<tr><td>#{d["id"]}</td><td>Dr. {html.escape(d["full_name"])}</td><td>{html.escape(d["email"])}</td><td>{html.escape(d["specialty"] or "")}</td><td>{html.escape(d["created_at"] or "")}</td></tr>'
+        f'<tr><td>#{d["id"]}</td><td>Dr. {html.escape(d["full_name"])}</td><td>{html.escape(d["email"])}</td><td>{html.escape(d["specialty"] or "")}</td><td>{html.escape(d["created_at"] or "")}</td><td><form method="POST" action="/admin/doctors/{d["id"]}/delete" style="margin:0;display:inline;" onsubmit="return confirm(&quot;Delete this doctor account?&quot;);"><button type="submit" class="btn" style="background:#dc2626;color:#fff;padding:4px 10px;font-size:12px;">Delete</button></form></td></tr>'
         for d in doctors
     )
     act_rows = "".join(
@@ -2160,8 +2182,8 @@ def admin_dashboard():
       </div>
       <div style="overflow-x:auto;margin-top:12px;">
         <table>
-          <thead><tr><th>ID</th><th>Doctor Name</th><th>Login Email</th><th>Specialty</th><th>Created</th></tr></thead>
-          <tbody>{doc_rows or '<tr><td colspan="5">No doctor accounts created yet.</td></tr>'}</tbody>
+          <thead><tr><th>ID</th><th>Doctor Name</th><th>Login Email</th><th>Specialty</th><th>Created</th><th>Action</th></tr></thead>
+          <tbody>{doc_rows or '<tr><td colspan="6">No doctor accounts created yet.</td></tr>'}</tbody>
         </table>
       </div>
     </div>
