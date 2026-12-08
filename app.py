@@ -20,8 +20,8 @@ ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
 ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "clinic1234")
 
 CLINIC_INFO = {
-    "name": "Innocent Souls Medical Private Clinic Limited",
-    "short_name": "Innocent Souls Private Clinic",
+    "name": "INNOCENT SOULS PRIVATE CLINIC LTD",
+    "short_name": "INNOCENT SOULS PRIVATE CLINIC LTD",
     "motto": "We care, God heals",
     "location": "Kasungu Town, opposite Kasungu Stadium",
     "postal_address": "P.O. Box 182, Kasungu",
@@ -312,7 +312,7 @@ def send_booking_confirmed_sms(raw_phone: str, booking: sqlite3.Row) -> tuple[bo
         return False, "No valid phone number on booking."
 
     message = (
-        f"Innocent Souls Medical Private Clinic (Kasungu): "
+        f"INNOCENT SOULS PRIVATE CLINIC LTD (Kasungu): "
         f"Booking #{booking['id']} for {booking['department']} "
         f"on {booking['preferred_date']} ({booking['slot_window']}) is CONFIRMED. "
         f"We care, God heals."
@@ -686,7 +686,7 @@ BASE_TEMPLATE = """
   <header>
     <div class="container nav-wrap">
       <a href="{{ url_for('home') }}" class="brand">
-        <img src="{{ url_for('static', filename='logo.jpeg') }}" alt="Innocent Souls Private Clinic Logo">
+        <img src="{{ url_for('static', filename='logo.jpeg') }}" alt="INNOCENT SOULS PRIVATE CLINIC LTD Logo">
         <div class="brand-text">
           <div class="title">{{ clinic.short_name }}</div>
           <div class="motto">{{ clinic.motto }}</div>
@@ -920,7 +920,7 @@ def home():
           </div>
         </div>
         <div class="hero-logo-card">
-          <img src="{url_for('static', filename='logo.jpeg')}" alt="Innocent Souls Medical Private Clinic Logo">
+          <img src="{url_for('static', filename='logo.jpeg')}" alt="INNOCENT SOULS PRIVATE CLINIC LTD Logo">
         </div>
       </div>
     </div>
@@ -1575,6 +1575,19 @@ def _init_doctor_portal_db():
 _init_doctor_portal_db()
 
 
+def _is_admin_logged_in():
+    return bool(session.get("admin_logged_in") or session.get("is_admin") or session.get("admin"))
+
+
+def _admin_required(view_func):
+    @_wraps(view_func)
+    def wrapped(*args, **kwargs):
+        if not _is_admin_logged_in():
+            return redirect(url_for("doctor_admin_login", next=request.path))
+        return view_func(*args, **kwargs)
+    return wrapped
+
+
 def _doctor_required(view_func):
     @_wraps(view_func)
     def wrapped(*args, **kwargs):
@@ -1584,85 +1597,234 @@ def _doctor_required(view_func):
     return wrapped
 
 
-def _doctor_shell(page_title, body_html, doctor_name=None, flash_msg=None, flash_type="info"):
-    clinic_name = CLINIC_INFO.get("name", "Innocent Souls Medical Private Clinic Limited")
+def _portal_shell(page_title, body_html, role_label=None, dashboard_href=None, logout_href=None, flash_msg=None, flash_type="info"):
+    clinic_name = CLINIC_INFO.get("name", "INNOCENT SOULS PRIVATE CLINIC LTD")
     clinic_loc = CLINIC_INFO.get("location", "Kasungu Town, opposite Kasungu Stadium")
-    clinic_phone = CLINIC_INFO.get("phone_primary", "")
-    clinic_email = CLINIC_INFO.get("email", "")
+    clinic_phone = CLINIC_INFO.get("phone_primary", "+265998789800")
+    clinic_email = CLINIC_INFO.get("email", "nicksonchalira633@gmail.com")
+
     banner_html = ""
     if flash_msg:
         bg = "#dcfce7" if flash_type == "success" else ("#fee2e2" if flash_type == "error" else "#e0f2fe")
         fg = "#166534" if flash_type == "success" else ("#991b1b" if flash_type == "error" else "#075985")
-        banner_html = f'<div style="background:{bg};color:{fg};padding:12px 16px;border-radius:10px;margin-bottom:18px;font-weight:600;">{html.escape(flash_msg)}</div>'
+        banner_html = (
+            '<div style="background:' + bg + ';color:' + fg +
+            ';padding:12px 16px;border-radius:10px;margin-bottom:18px;font-weight:600;'
+            'border:1px solid rgba(15,23,42,0.08);">' + html.escape(flash_msg) + '</div>'
+        )
 
-    nav_right = ""
-    if doctor_name:
-        nav_right = f"""
-            <span style="margin-right:14px;color:#cbd5e1;font-size:14px;">Dr. {html.escape(doctor_name)}</span>
-            <a href="/doctor/dashboard" style="color:#fff;text-decoration:none;margin-right:14px;font-size:14px;">Dashboard</a>
-            <a href="/doctor/logout" style="background:#ef4444;color:#fff;text-decoration:none;padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;">Logout</a>
-        """
+    if role_label and dashboard_href and logout_href:
+        nav_right = (
+            '<span style="margin-right:10px;color:#475569;font-size:13px;font-weight:600;">'
+            + html.escape(role_label) +
+            '</span><a href="' + html.escape(dashboard_href) +
+            '" style="background:#f1f5f9;color:#1e293b;text-decoration:none;margin-right:8px;'
+            'padding:7px 12px;border-radius:8px;font-size:13px;font-weight:600;">Dashboard</a>'
+            '<a href="' + html.escape(logout_href) +
+            '" style="background:#dc2626;color:#fff;text-decoration:none;padding:7px 12px;'
+            'border-radius:8px;font-size:13px;font-weight:600;">Logout</a>'
+        )
     else:
-        nav_right = """
-            <a href="/doctor/login" style="color:#fff;text-decoration:none;margin-right:14px;font-size:14px;">Doctor Login</a>
-            <a href="/doctor/register" style="background:#16a34a;color:#fff;text-decoration:none;padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;">Create Doctor</a>
-        """
+        nav_right = (
+            '<a href="/doctor/login" style="background:#f0fdfa;color:#0f766e;'
+            'border:1px solid #99f6e4;text-decoration:none;margin-right:8px;'
+            'padding:7px 12px;border-radius:8px;font-size:13px;font-weight:600;">Doctor Login</a>'
+            '<a href="/admin/dashboard" style="background:#1e293b;color:#fff;'
+            'text-decoration:none;padding:7px 12px;border-radius:8px;font-size:13px;'
+            'font-weight:600;">Admin Panel</a>'
+        )
 
-    return f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{html.escape(page_title)} - {html.escape(clinic_name)}</title>
-  <style>
-    * {{ box-sizing: border-box; }}
-    body {{ margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:#f1f5f9; color:#0f172a; }}
-    header {{ background:#0f172a; color:#fff; padding:14px 20px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; }}
-    .brand {{ font-weight:700; font-size:17px; color:#fff; text-decoration:none; }}
-    .sub-brand {{ font-size:12px; color:#94a3b8; }}
-    .container {{ max-width:1100px; margin:24px auto; padding:0 16px; }}
-    .card {{ background:#fff; border-radius:12px; padding:20px; box-shadow:0 2px 10px rgba(15,23,42,0.06); margin-bottom:20px; }}
-    .grid-4 {{ display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:16px; margin-bottom:20px; }}
-    .stat-card {{ background:#fff; border-radius:12px; padding:18px; box-shadow:0 2px 10px rgba(15,23,42,0.06); border-top:4px solid #0284c7; display:flex; flex-direction:column; justify-content:space-between; }}
-    .btn {{ display:inline-block; padding:9px 14px; border-radius:8px; text-decoration:none; font-weight:600; font-size:14px; border:none; cursor:pointer; }}
-    .btn-green {{ background:#16a34a; color:#fff; }}
-    .btn-blue {{ background:#0284c7; color:#fff; }}
-    .btn-teal {{ background:#0d9488; color:#fff; }}
-    .btn-dark {{ background:#1e293b; color:#fff; }}
-    .btn-light {{ background:#e2e8f0; color:#0f172a; }}
-    input, select, textarea {{ width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; margin-top:6px; margin-bottom:14px; font-family:inherit; }}
-    label {{ font-weight:600; font-size:14px; }}
-    table {{ width:100%; border-collapse:collapse; font-size:14px; }}
-    th, td {{ text-align:left; padding:10px 8px; border-bottom:1px solid #e2e8f0; }}
-    th {{ background:#f8fafc; font-weight:700; }}
-    footer {{ background:#0f172a; color:#cbd5e1; padding:24px 20px; margin-top:40px; font-size:13px; }}
-  </style>
-</head>
-<body>
-  <header>
-    <div>
-      <a class="brand" href="/">{html.escape(clinic_name)}</a>
-      <div class="sub-brand">{html.escape(clinic_loc)}</div>
+    css = (
+        "*{box-sizing:border-box}"
+        "body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#eef7f6;color:#1e293b}"
+        "header{background:#fff;color:#1e293b;padding:12px 20px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #d9ece8;box-shadow:0 1px 6px rgba(15,23,42,0.04)}"
+        ".brand-wrap{display:flex;align-items:center;gap:10px;text-decoration:none;color:#1e293b}"
+        ".brand-title{font-weight:800;font-size:15px;letter-spacing:.2px;color:#1e293b;line-height:1.15}"
+        ".brand-motto{font-size:11px;font-weight:700;color:#2b9e8f;letter-spacing:.5px;margin-top:2px}"
+        ".brand-sub{font-size:12px;color:#64748b;margin-top:2px}"
+        ".container{max-width:1120px;margin:24px auto;padding:0 16px}"
+        ".card{background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 12px rgba(15,23,42,0.05);border:1px solid #e2efed;margin-bottom:20px}"
+        ".grid-4{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-bottom:20px}"
+        ".stat-card{background:#fff;border-radius:14px;padding:18px;box-shadow:0 2px 12px rgba(15,23,42,0.05);border:1px solid #e2efed;border-top:4px solid #49b6a4}"
+        ".btn{display:inline-block;padding:9px 14px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;border:none;cursor:pointer}"
+        ".btn-green{background:#49b6a4;color:#fff}.btn-blue{background:#2b5b84;color:#fff}.btn-teal{background:#0d9488;color:#fff}"
+        ".btn-amber{background:#d97706;color:#fff}.btn-dark{background:#1e293b;color:#fff}.btn-light{background:#e6f4f1;color:#1e293b}"
+        "input,select,textarea{width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;margin-top:6px;margin-bottom:14px;font-family:inherit;background:#fff}"
+        "label{font-weight:600;font-size:14px;color:#1e293b}"
+        "table{width:100%;border-collapse:collapse;font-size:14px}"
+        "th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #e2e8f0}"
+        "th{background:#f4faf9;font-weight:700;color:#1e293b}"
+        "footer{background:#1e293b;color:#cbd5e1;padding:24px 20px;margin-top:40px;font-size:13px}"
+    )
+
+    return (
+        '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" />'
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0" />'
+        '<title>' + html.escape(page_title) + ' - ' + html.escape(clinic_name) + '</title>'
+        '<style>' + css + '</style></head><body>'
+        '<header><div><a class="brand-wrap" href="/">' + '<svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="flex-shrink:0;"><path d="M19 6C16.8 6 15 7.8 15 10V15H10C7.8 15 6 16.8 6 19V29C6 31.2 7.8 33 10 33H15V38C15 40.2 16.8 42 19 42H29C31.2 42 33 40.2 33 38V33H38C40.2 33 42 31.2 42 29V19C42 16.8 40.2 15 38 15H33V10C33 7.8 31.2 6 29 6H19Z" fill="#e6f7f4" stroke="#38a89d" stroke-width="2.5"/><path d="M24 14V34M14 24H34" stroke="#2b5b84" stroke-width="3.2" stroke-linecap="round"/><circle cx="35" cy="13" r="6" fill="#49b6a4"/></svg>' +
+        '<div><div class="brand-title">INNOCENT SOULS PRIVATE CLINIC LTD</div>'
+        '<div class="brand-motto">WE CARE, GOD HEALS</div>'
+        '<div class="brand-sub">' + html.escape(clinic_loc) + '</div></div></a></div>'
+        '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">' + nav_right + '</div></header>'
+        '<div class="container">' + banner_html + body_html + '</div>'
+        '<footer><div style="max-width:1120px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;">'
+        '<div><strong>' + html.escape(clinic_name) + '</strong><br>' + html.escape(clinic_loc) + '</div>'
+        '<div>Phone: ' + html.escape(clinic_phone) + '<br>Email: ' + html.escape(clinic_email) + '</div>'
+        '</div></footer></body></html>'
+    )
+
+
+@app.route("/admin/portal-login", methods=["GET", "POST"])
+def doctor_admin_login():
+    error = None
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        passcode = request.form.get("passcode") or ""
+        if username == ADMIN_USERNAME and passcode == ADMIN_PASSCODE:
+            session["admin_logged_in"] = True
+            session["is_admin"] = True
+            session["admin_name"] = username
+            next_url = request.args.get("next") or url_for("admin_dashboard")
+            if not next_url.startswith("/"):
+                next_url = url_for("admin_dashboard")
+            return redirect(next_url)
+        error = "Invalid admin username or passcode."
+
+    err_html = f'<div style="background:#fee2e2;color:#991b1b;padding:10px 14px;border-radius:8px;margin-bottom:14px;">{html.escape(error)}</div>' if error else ""
+    body = f"""
+    <div class="card" style="max-width:420px;margin:20px auto;">
+      <h2 style="margin-top:0;">Admin Login</h2>
+      <p style="color:#64748b;font-size:14px;">Sign in to manage clinic operations and create doctor accounts.</p>
+      {err_html}
+      <form method="post">
+        <label>Admin Username</label>
+        <input type="text" name="username" required />
+        <label>Passcode</label>
+        <input type="password" name="passcode" required />
+        <button type="submit" class="btn btn-dark" style="width:100%;">Sign In as Admin</button>
+      </form>
     </div>
-    <div>{nav_right}</div>
-  </header>
-  <div class="container">
-    {banner_html}
-    {body_html}
-  </div>
-  <footer>
-    <div style="max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;">
-      <div><strong>{html.escape(clinic_name)}</strong><br>{html.escape(clinic_loc)}</div>
-      <div>Phone: {html.escape(clinic_phone)}<br>Email: {html.escape(clinic_email)}</div>
+    """
+    return render_template_string(_portal_shell("Admin Login", body))
+
+
+@app.route("/admin/portal-logout")
+def doctor_admin_logout():
+    session.pop("admin_logged_in", None)
+    session.pop("is_admin", None)
+    session.pop("admin_name", None)
+    return redirect(url_for("doctor_admin_login"))
+
+
+@app.route("/admin/dashboard")
+@_admin_required
+def admin_dashboard():
+    conn = _doc_db()
+    try:
+        total_users = conn.execute("SELECT COUNT(*) AS c FROM patients").fetchone()["c"]
+        total_doctors = conn.execute("SELECT COUNT(*) AS c FROM doctors").fetchone()["c"]
+        total_appts = conn.execute("SELECT COUNT(*) AS c FROM appointments").fetchone()["c"]
+        total_rx = conn.execute("SELECT COUNT(*) AS c FROM doctor_prescriptions").fetchone()["c"]
+        doctors = conn.execute("SELECT id, full_name, email, specialty, created_at FROM doctors ORDER BY id DESC").fetchall()
+
+        activity = []
+        for r in conn.execute("SELECT full_name, created_at FROM patients ORDER BY id DESC LIMIT 5").fetchall():
+            activity.append((r["created_at"] or "", r["full_name"] or "Patient", "Registered as patient"))
+        for r in conn.execute("SELECT full_name, email, created_at FROM doctors ORDER BY id DESC LIMIT 5").fetchall():
+            activity.append((r["created_at"] or "", f"{r['full_name']} ({r['email']})", "Doctor account created by admin"))
+        for r in conn.execute("SELECT patient_name, full_name, created_at FROM appointments ORDER BY id DESC LIMIT 5").fetchall():
+            p_name = r["patient_name"] or r["full_name"] or "Patient"
+            activity.append((r["created_at"] or "", p_name, "Booked appointment"))
+        for r in conn.execute("SELECT patient_name, created_at FROM doctor_prescriptions ORDER BY id DESC LIMIT 5").fetchall():
+            activity.append((r["created_at"] or "", r["patient_name"] or "Patient", "Received prescription"))
+        activity.sort(key=lambda item: item[0], reverse=True)
+        activity = activity[:8]
+    finally:
+        conn.close()
+
+    doc_rows = "".join(
+        f'<tr><td>#{d["id"]}</td><td>Dr. {html.escape(d["full_name"])}</td><td>{html.escape(d["email"])}</td><td>{html.escape(d["specialty"] or "")}</td><td>{html.escape(d["created_at"] or "")}</td></tr>'
+        for d in doctors
+    )
+    act_rows = "".join(
+        f'<tr><td>{html.escape(str(dt))}</td><td>{html.escape(str(usr))}</td><td>{html.escape(str(act))}</td></tr>'
+        for dt, usr, act in activity
+    )
+
+    created_banner = "New doctor account created. Share the email and password with the doctor." if request.args.get("doctor_created") == "1" else None
+
+    body = f"""
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+      <div>
+        <h2 style="margin:0 0 4px 0;">Admin Dashboard</h2>
+        <div style="color:#64748b;font-size:14px;">Welcome, System Administrator &mdash; manage staff accounts, bookings, and records.</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <a href="/doctor/create" class="btn btn-green">+ Add Doctor</a>
+        <a href="/doctor/appointments" class="btn btn-blue">Appointments</a>
+        <a href="/admin/reports" class="btn btn-amber">Reports</a>
+      </div>
     </div>
-  </footer>
-</body>
-</html>"""
+
+    <div class="grid-4">
+      <div class="stat-card" style="border-top-color:#0284c7;">
+        <div style="font-size:28px;font-weight:800;">{total_users}</div>
+        <div style="color:#475569;font-size:14px;margin-top:4px;">Total Users (Patients)</div>
+      </div>
+      <div class="stat-card" style="border-top-color:#16a34a;">
+        <div style="font-size:28px;font-weight:800;">{total_doctors}</div>
+        <div style="color:#475569;font-size:14px;margin-top:4px;">Total Doctors</div>
+      </div>
+      <div class="stat-card" style="border-top-color:#d97706;">
+        <div style="font-size:28px;font-weight:800;">{total_appts}</div>
+        <div style="color:#475569;font-size:14px;margin-top:4px;">Appointments</div>
+      </div>
+      <div class="stat-card" style="border-top-color:#dc2626;">
+        <div style="font-size:28px;font-weight:800;">{total_rx}</div>
+        <div style="color:#475569;font-size:14px;margin-top:4px;">Prescriptions</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <h3 style="margin:0;">Doctors Directory</h3>
+        <a href="/doctor/create" class="btn btn-green">Add Doctor</a>
+      </div>
+      <div style="overflow-x:auto;margin-top:12px;">
+        <table>
+          <thead><tr><th>ID</th><th>Doctor Name</th><th>Login Email</th><th>Specialty</th><th>Created</th></tr></thead>
+          <tbody>{doc_rows or '<tr><td colspan="5">No doctor accounts created yet.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Recent System Activity</h3>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Date</th><th>User</th><th>Activity</th></tr></thead>
+          <tbody>{act_rows or '<tr><td colspan="3">No recent activity recorded yet.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+    """
+    return render_template_string(
+        _portal_shell(
+            "Admin Dashboard",
+            body,
+            role_label="Admin: " + str(session.get("admin_name") or "Administrator"),
+            dashboard_href="/admin/dashboard",
+            logout_href="/admin/portal-logout",
+            flash_msg=created_banner,
+            flash_type="success",
+        )
+    )
 
 
 @app.route("/doctor/create", methods=["GET", "POST"])
-@app.route("/doctor/register", methods=["GET", "POST"])
-def doctor_register():
+@_admin_required
+def doctor_create():
     error = None
     if request.method == "POST":
         full_name = (request.form.get("full_name") or "").strip()
@@ -1670,7 +1832,7 @@ def doctor_register():
         specialty = (request.form.get("specialty") or "General Medicine").strip()
         password = request.form.get("password") or ""
         if not full_name or not email or not password:
-            error = "Please enter full name, email, and password."
+            error = "Please enter doctor name, email, and password."
         elif len(password) < 6:
             error = "Password must be at least 6 characters."
         else:
@@ -1681,7 +1843,7 @@ def doctor_register():
                     (full_name, email, specialty, _gen_pw(password)),
                 )
                 conn.commit()
-                return redirect(url_for("doctor_login", created="1"))
+                return redirect(url_for("admin_dashboard", doctor_created="1"))
             except sqlite3.IntegrityError:
                 error = "A doctor account with that email already exists."
             finally:
@@ -1691,7 +1853,7 @@ def doctor_register():
     body = f"""
     <div class="card" style="max-width:460px;margin:20px auto;">
       <h2 style="margin-top:0;">Create Doctor</h2>
-      <p style="color:#64748b;font-size:14px;">Register a clinician account for Innocent Souls Clinic.</p>
+      <p style="color:#64748b;font-size:14px;">Admin account creation &mdash; share the login email and password with the doctor.</p>
       {err_html}
       <form method="post">
         <label>Doctor Name</label>
@@ -1705,18 +1867,31 @@ def doctor_register():
         <button type="submit" class="btn btn-green" style="width:100%;">Create Doctor</button>
       </form>
       <p style="margin-top:14px;font-size:13px;text-align:center;">
-        Already have an account? <a href="/doctor/login">Doctor Login</a>
+        <a href="/admin/dashboard">Back to Admin Dashboard</a>
       </p>
     </div>
     """
-    return render_template_string(_doctor_shell("Create Doctor", body))
+    return render_template_string(
+        _portal_shell(
+            "Create Doctor",
+            body,
+            role_label="Admin: " + str(session.get("admin_name") or "Administrator"),
+            dashboard_href="/admin/dashboard",
+            logout_href="/admin/portal-logout",
+        )
+    )
+
+
+@app.route("/doctor/register", methods=["GET", "POST"])
+def doctor_register():
+    if _is_admin_logged_in():
+        return redirect(url_for("doctor_create"))
+    return redirect(url_for("doctor_login"))
 
 
 @app.route("/doctor/login", methods=["GET", "POST"])
 def doctor_login():
     error = None
-    flash_msg = "Doctor account created. Please sign in." if request.args.get("created") == "1" else None
-    flash_type = "success" if flash_msg else "info"
     if request.method == "POST":
         email = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password") or ""
@@ -1738,7 +1913,7 @@ def doctor_login():
     body = f"""
     <div class="card" style="max-width:440px;margin:20px auto;">
       <h2 style="margin-top:0;">Doctor Portal Login</h2>
-      <p style="color:#64748b;font-size:14px;">Sign in to manage appointments, patients, prescriptions, and reports.</p>
+      <p style="color:#64748b;font-size:14px;">Sign in using the credentials provided by your clinic administrator.</p>
       {err_html}
       <form method="post">
         <label>Email Address</label>
@@ -1747,12 +1922,9 @@ def doctor_login():
         <input type="password" name="password" required />
         <button type="submit" class="btn btn-blue" style="width:100%;">Sign In</button>
       </form>
-      <p style="margin-top:14px;font-size:13px;text-align:center;">
-        Need a clinician account? <a href="/doctor/register">Create Doctor</a>
-      </p>
     </div>
     """
-    return render_template_string(_doctor_shell("Doctor Login", body, flash_msg=flash_msg, flash_type=flash_type))
+    return render_template_string(_portal_shell("Doctor Login", body))
 
 
 @app.route("/doctor/logout")
@@ -1800,41 +1972,33 @@ def doctor_dashboard():
     </div>
 
     <div class="grid-4">
-      <div class="stat-card">
-        <div>
-          <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Appointments</div>
-          <div style="font-size:14px;color:#334155;">Total: <strong>{total_appts}</strong></div>
-          <div style="font-size:14px;color:#334155;">Pending: <strong>{pending_appts}</strong></div>
-          <div style="font-size:14px;color:#334155;margin-bottom:14px;">Today: <strong>{today_appts}</strong></div>
-        </div>
-        <a href="/doctor/appointments" class="btn btn-green" style="text-align:center;">Open Schedule</a>
+      <div class="stat-card" style="border-top-color:#16a34a;">
+        <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Appointments</div>
+        <div style="font-size:14px;color:#334155;">Total: <strong>{total_appts}</strong></div>
+        <div style="font-size:14px;color:#334155;">Pending: <strong>{pending_appts}</strong></div>
+        <div style="font-size:14px;color:#334155;margin-bottom:14px;">Today: <strong>{today_appts}</strong></div>
+        <a href="/doctor/appointments" class="btn btn-green" style="display:block;text-align:center;">Open Schedule</a>
       </div>
 
       <div class="stat-card" style="border-top-color:#06b6d4;">
-        <div>
-          <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Patient Registry</div>
-          <div style="font-size:14px;color:#334155;">Active Patients: <strong>{patient_count}</strong></div>
-          <div style="font-size:13px;color:#64748b;margin-bottom:14px;">Manage patient records</div>
-        </div>
-        <a href="/doctor/patients" class="btn btn-blue" style="text-align:center;">View Registry</a>
+        <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Patient Registry</div>
+        <div style="font-size:14px;color:#334155;">Active Patients: <strong>{patient_count}</strong></div>
+        <div style="font-size:13px;color:#64748b;margin-bottom:14px;">Manage patient records</div>
+        <a href="/doctor/patients" class="btn btn-blue" style="display:block;text-align:center;">View Registry</a>
       </div>
 
       <div class="stat-card" style="border-top-color:#0ea5e9;">
-        <div>
-          <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Prescriptions</div>
-          <div style="font-size:14px;color:#334155;">Total Records: <strong>{rx_count}</strong></div>
-          <div style="font-size:13px;color:#64748b;margin-bottom:14px;">Medical prescriptions issued</div>
-        </div>
-        <a href="/doctor/prescriptions" class="btn btn-teal" style="text-align:center;">Write New</a>
+        <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Prescriptions</div>
+        <div style="font-size:14px;color:#334155;">Total Records: <strong>{rx_count}</strong></div>
+        <div style="font-size:13px;color:#64748b;margin-bottom:14px;">Medical prescriptions issued</div>
+        <a href="/doctor/prescriptions" class="btn btn-teal" style="display:block;text-align:center;">Write New</a>
       </div>
 
       <div class="stat-card" style="border-top-color:#15803d;">
-        <div>
-          <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Reports</div>
-          <div style="font-size:14px;color:#334155;">Total Reports: <strong>{report_count}</strong></div>
-          <div style="font-size:13px;color:#64748b;margin-bottom:14px;">View &amp; create clinical reports</div>
-        </div>
-        <a href="/doctor/reports" class="btn btn-green" style="text-align:center;">Open Reports</a>
+        <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Reports</div>
+        <div style="font-size:14px;color:#334155;">Total Reports: <strong>{report_count}</strong></div>
+        <div style="font-size:13px;color:#64748b;margin-bottom:14px;">View &amp; create clinical reports</div>
+        <a href="/doctor/reports" class="btn btn-green" style="display:block;text-align:center;">Open Reports</a>
       </div>
     </div>
 
@@ -1849,7 +2013,15 @@ def doctor_dashboard():
       <ul style="margin:0;padding-left:18px;color:#334155;font-size:13px;">{ops_items}</ul>
     </div>
     """
-    return render_template_string(_doctor_shell("Doctor Dashboard", body, doctor_name=session.get("doctor_name")))
+    return render_template_string(
+        _portal_shell(
+            "Doctor Dashboard",
+            body,
+            role_label="Dr. " + str(session.get("doctor_name") or ""),
+            dashboard_href="/doctor/dashboard",
+            logout_href="/doctor/logout",
+        )
+    )
 
 
 @app.route("/doctor/appointments", methods=["GET", "POST"])
@@ -1911,7 +2083,17 @@ def doctor_appointments():
       </div>
     </div>
     """
-    return render_template_string(_doctor_shell("Appointments", body, doctor_name=session.get("doctor_name"), flash_msg=flash_msg, flash_type="success"))
+    return render_template_string(
+        _portal_shell(
+            "Appointments",
+            body,
+            role_label="Dr. " + str(session.get("doctor_name") or ""),
+            dashboard_href="/doctor/dashboard",
+            logout_href="/doctor/logout",
+            flash_msg=flash_msg,
+            flash_type="success",
+        )
+    )
 
 
 @app.route("/doctor/patients")
@@ -1954,7 +2136,15 @@ def doctor_patients():
       </div>
     </div>
     """
-    return render_template_string(_doctor_shell("Patient Registry", body, doctor_name=session.get("doctor_name")))
+    return render_template_string(
+        _portal_shell(
+            "Patient Registry",
+            body,
+            role_label="Dr. " + str(session.get("doctor_name") or ""),
+            dashboard_href="/doctor/dashboard",
+            logout_href="/doctor/logout",
+        )
+    )
 
 
 @app.route("/doctor/prescriptions", methods=["GET", "POST"])
@@ -2012,7 +2202,17 @@ def doctor_prescriptions():
       </div>
     </div>
     """
-    return render_template_string(_doctor_shell("Prescriptions", body, doctor_name=session.get("doctor_name"), flash_msg=flash_msg, flash_type="success"))
+    return render_template_string(
+        _portal_shell(
+            "Prescriptions",
+            body,
+            role_label="Dr. " + str(session.get("doctor_name") or ""),
+            dashboard_href="/doctor/dashboard",
+            logout_href="/doctor/logout",
+            flash_msg=flash_msg,
+            flash_type="success",
+        )
+    )
 
 
 @app.route("/doctor/reports", methods=["GET", "POST"])
@@ -2078,7 +2278,161 @@ def doctor_reports():
       </div>
     </div>
     """
-    return render_template_string(_doctor_shell("Clinical Reports", body, doctor_name=session.get("doctor_name"), flash_msg=flash_msg, flash_type="success"))
+    return render_template_string(
+        _portal_shell(
+            "Clinical Reports",
+            body,
+            role_label="Dr. " + str(session.get("doctor_name") or ""),
+            dashboard_href="/doctor/dashboard",
+            logout_href="/doctor/logout",
+            flash_msg=flash_msg,
+            flash_type="success",
+        )
+    )
+
+
+
+@app.route("/admin/reports")
+@_admin_required
+def admin_reports():
+    conn = _doc_db()
+    try:
+        doctor_count = conn.execute("SELECT COUNT(*) AS c FROM doctors").fetchone()["c"]
+        patient_count = conn.execute("SELECT COUNT(*) AS c FROM patients").fetchone()["c"]
+        if patient_count == 0:
+            patient_count = conn.execute(
+                "SELECT COUNT(DISTINCT COALESCE(NULLIF(TRIM(patient_name), ''), TRIM(full_name))) AS c FROM appointments"
+            ).fetchone()["c"]
+        appt_count = conn.execute("SELECT COUNT(*) AS c FROM appointments").fetchone()["c"]
+        rx_count = conn.execute("SELECT COUNT(*) AS c FROM doctor_prescriptions").fetchone()["c"]
+        admin_count = 1
+        total_users = admin_count + doctor_count + patient_count
+
+        month_labels = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        month_nums = ["07", "08", "09", "10", "11", "12"]
+        trend_counts = []
+        appt_rows = conn.execute("SELECT created_at, preferred_date FROM appointments").fetchall()
+        for m in month_nums:
+            cnt = 0
+            for r in appt_rows:
+                dt_val = str(r["created_at"] or r["preferred_date"] or "")
+                parts = dt_val.split("-")
+                if len(parts) >= 2 and parts[1].zfill(2) == m:
+                    cnt += 1
+            trend_counts.append(cnt)
+    finally:
+        conn.close()
+
+    labels_js = "[" + ", ".join(f'"' + lbl + '"' for lbl in month_labels) + "]"
+    trend_js = "[" + ", ".join(str(n) for n in trend_counts) + "]"
+    dist_js = f"[{admin_count}, {doctor_count}, {patient_count}]"
+
+    body = f"""
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+      <div>
+        <h2 style="margin:0 0 4px 0;">System Reports &amp; Analytics</h2>
+        <div style="color:#64748b;font-size:14px;">Welcome, System Administrator &mdash; INNOCENT SOULS PRIVATE CLINIC LTD</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <a href="/admin/dashboard" class="btn btn-light">Back to Admin Dashboard</a>
+        <a href="/doctor/create" class="btn btn-green">+ Add Doctor</a>
+      </div>
+    </div>
+
+    <div class="grid-4">
+      <div class="stat-card" style="border-top-color:#2b5b84;text-align:center;">
+        <div style="font-size:28px;font-weight:800;color:#1e293b;">{total_users}</div>
+        <div style="color:#64748b;font-size:13px;margin-top:4px;">Total Users</div>
+      </div>
+      <div class="stat-card" style="border-top-color:#16a34a;text-align:center;">
+        <div style="font-size:28px;font-weight:800;color:#1e293b;">{doctor_count}</div>
+        <div style="color:#64748b;font-size:13px;margin-top:4px;">Doctors</div>
+      </div>
+      <div class="stat-card" style="border-top-color:#d97706;text-align:center;">
+        <div style="font-size:28px;font-weight:800;color:#1e293b;">{appt_count}</div>
+        <div style="color:#64748b;font-size:13px;margin-top:4px;">Appointments</div>
+      </div>
+      <div class="stat-card" style="border-top-color:#dc2626;text-align:center;">
+        <div style="font-size:28px;font-weight:800;color:#1e293b;">{rx_count}</div>
+        <div style="color:#64748b;font-size:13px;margin-top:4px;">Prescriptions</div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:20px;">
+      <div class="card" style="margin-bottom:0;">
+        <h3 style="margin-top:0;">Appointments Trend</h3>
+        <canvas id="apptTrendChart" height="200"></canvas>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <h3 style="margin-top:0;">User Distribution</h3>
+        <canvas id="userDistChart" height="200"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">System Summary Report</h3>
+      <div style="overflow-x:auto;">
+        <table>
+          <tbody>
+            <tr><td>Total Users</td><td><strong>{total_users}</strong></td></tr>
+            <tr><td>Total Doctors</td><td><strong>{doctor_count}</strong></td></tr>
+            <tr><td>Total Patients</td><td><strong>{patient_count}</strong></td></tr>
+            <tr><td>Total Appointments</td><td><strong>{appt_count}</strong></td></tr>
+            <tr><td>Total Prescriptions</td><td><strong>{rx_count}</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+      (function() {{
+        const trendLabels = {labels_js};
+        const trendData = {trend_js};
+        const distData = {dist_js};
+
+        if (window.Chart) {{
+          new Chart(document.getElementById("apptTrendChart"), {{
+            type: "line",
+            data: {{
+              labels: trendLabels,
+              datasets: [{{
+                label: "Appointments",
+                data: trendData,
+                borderColor: "#2b5b84",
+                backgroundColor: "rgba(43, 91, 132, 0.15)",
+                tension: 0.2,
+                fill: false
+              }}]
+            }},
+            options: {{ responsive: true, scales: {{ y: {{ beginAtZero: true }} }} }}
+          }});
+
+          new Chart(document.getElementById("userDistChart"), {{
+            type: "pie",
+            data: {{
+              labels: ["Admin", "Doctor", "Patient"],
+              datasets: [{{
+                data: distData,
+                backgroundColor: ["#2b5b84", "#22c55e", "#06b6d4"]
+              }}]
+            }},
+            options: {{ responsive: true }}
+          }});
+        }}
+      }})();
+    </script>
+    """
+    return render_template_string(
+        _portal_shell(
+            "System Reports & Analytics",
+            body,
+            role_label="Admin: " + str(session.get("admin_name") or "Administrator"),
+            dashboard_href="/admin/dashboard",
+            logout_href="/admin/portal-logout",
+        )
+    )
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
