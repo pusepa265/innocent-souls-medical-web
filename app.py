@@ -721,10 +721,10 @@ BASE_TEMPLATE = """
         </div>
         <div>
           <h4>Visit &amp; Contact Us</h4>
-          <p><strong>Address:</strong> {{ clinic.location }}</p>
-          <p><strong>Phone:</strong> {{ clinic.phone_primary }} / {{ clinic.phone_secondary }}</p>
-          <p><strong>Email:</strong> {{ clinic.email }} | {{ clinic.email_secondary }}</p>
-          <p><strong>Hours:</strong> {{ clinic.hours }}</p>
+          <p><strong><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Address:</strong> {{ clinic.location }}</p>
+          <p><strong><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>Phone:</strong> {{ clinic.phone_primary }} / {{ clinic.phone_secondary }}</p>
+          <p><strong><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>Email:</strong> {{ clinic.email }} | {{ clinic.email_secondary }}</p>
+          <p><strong><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><path d="M5 3h14"/><path d="M5 21h14"/><path d="M7 3v4c0 2.5 5 5 5 5s5-2.5 5-5V3"/><path d="M7 21v-4c0-2.5 5-5 5-5s5 2.5 5 5v4"/></svg>Hours:</strong> {{ clinic.hours }}</p>
         </div>
       </div>
       <div class="footer-bottom">
@@ -1023,7 +1023,7 @@ def service_detail(slug: str):
               {bullets}
             </ul>
             <p style="background:var(--mint-bg); padding:12px 16px; border-radius:8px; color:var(--navy);">
-              <strong>Department Hours:</strong> {html.escape(service['hours'])} &bull; <strong>Location:</strong> {html.escape(CLINIC_INFO['location'])}
+              <strong>Department <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><path d="M5 3h14"/><path d="M5 21h14"/><path d="M7 3v4c0 2.5 5 5 5 5s5-2.5 5-5V3"/><path d="M7 21v-4c0-2.5 5-5 5-5s5 2.5 5 5v4"/></svg>Hours:</strong> {html.escape(service['hours'])} &bull; <strong>Location:</strong> {html.escape(CLINIC_INFO['location'])}
             </p>
           </div>
           <div class="card-actions" style="margin-top:16px;">
@@ -1662,7 +1662,7 @@ def _portal_shell(page_title, body_html, role_label=None, dashboard_href=None, l
         '<meta name="viewport" content="width=device-width, initial-scale=1.0" />'
         '<title>' + html.escape(page_title) + ' - ' + html.escape(clinic_name) + '</title>'
         '<style>' + css + '</style></head><body>'
-        '<header><div><a class="brand-wrap" href="/">' + '<svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="flex-shrink:0;"><path d="M19 6C16.8 6 15 7.8 15 10V15H10C7.8 15 6 16.8 6 19V29C6 31.2 7.8 33 10 33H15V38C15 40.2 16.8 42 19 42H29C31.2 42 33 40.2 33 38V33H38C40.2 33 42 31.2 42 29V19C42 16.8 40.2 15 38 15H33V10C33 7.8 31.2 6 29 6H19Z" fill="#e6f7f4" stroke="#38a89d" stroke-width="2.5"/><path d="M24 14V34M14 24H34" stroke="#2b5b84" stroke-width="3.2" stroke-linecap="round"/><circle cx="35" cy="13" r="6" fill="#49b6a4"/></svg>' +
+        '<header><div><a class="brand-wrap" href="/">' + '' +
         '<div><div class="brand-title">INNOCENT SOULS PRIVATE CLINIC LTD</div>'
         '<div class="brand-motto">WE CARE, GOD HEALS</div>'
         '<div class="brand-sub">' + html.escape(clinic_loc) + '</div></div></a></div>'
@@ -1670,7 +1670,7 @@ def _portal_shell(page_title, body_html, role_label=None, dashboard_href=None, l
         '<div class="container">' + banner_html + body_html + '</div>'
         '<footer><div style="max-width:1120px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;">'
         '<div><strong>' + html.escape(clinic_name) + '</strong><br>' + html.escape(clinic_loc) + '</div>'
-        '<div>Phone: ' + html.escape(clinic_phone) + '<br>Email: ' + html.escape(clinic_email) + '</div>'
+        '<div style="display:flex;flex-direction:column;gap:6px;"><div style="display:flex;align-items:center;"><span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>Phone: ' + html.escape(clinic_phone) + '</span></div><div style="display:flex;align-items:center;"><span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>Email: ' + html.escape(clinic_email) + '</span></div></div>'
         '</div></footer></body></html>'
     )
 
