@@ -678,8 +678,8 @@ BASE_TEMPLATE = """
 <body>
   <div class="topbar">
     <div class="container">
-      <span><strong>Location:</strong> {{ clinic.location }}</span>
-      <span><strong>Motto:</strong> {{ clinic.motto }} | <strong>Tel:</strong> {{ clinic.phone_primary }}</span>
+      <span><strong><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px;flex-shrink:0;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Location:</strong> {{ clinic.location }}</span>
+      <span><strong>Motto:</strong> {{ clinic.motto }} | <strong><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px;flex-shrink:0;"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>Tel:</strong> {{ clinic.phone_primary }}</span>
     </div>
   </div>
 
@@ -721,10 +721,10 @@ BASE_TEMPLATE = """
         </div>
         <div>
           <h4>Visit &amp; Contact Us</h4>
-          <p><strong><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Address:</strong> {{ clinic.location }}</p>
-          <p><strong><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>Phone:</strong> {{ clinic.phone_primary }} / {{ clinic.phone_secondary }}</p>
-          <p><strong><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>Email:</strong> {{ clinic.email }} | {{ clinic.email_secondary }}</p>
-          <p><strong><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><path d="M5 3h14"/><path d="M5 21h14"/><path d="M7 3v4c0 2.5 5 5 5 5s5-2.5 5-5V3"/><path d="M7 21v-4c0-2.5 5-5 5-5s5 2.5 5 5v4"/></svg>Hours:</strong> {{ clinic.hours }}</p>
+<p><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><strong>Address:</strong> Kasungu Town, opposite Kasungu Stadium</p>
+<p><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg><strong>Phone:</strong> +265998789800 / +265882312132</p>
+<p><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><strong>Email:</strong> nicksonchalira633@gmail.com | innocentsoulsmedicalprivatelim@gmail.com</p>
+<p><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49b6a4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;flex-shrink:0;"><path d="M5 3h14"/><path d="M5 21h14"/><path d="M7 3v4c0 2.5 5 5 5 5s5-2.5 5-5V3"/><path d="M7 21v-4c0-2.5 5-5 5-5s5 2.5 5 5v4"/></svg><strong>Hours:</strong> OPD &amp; Diagnostics: Mon &ndash; Sun, 07:30 &ndash; 20:00 | Maternity, In-Patient &amp; Emergency: 24/7</p>
         </div>
       </div>
       <div class="footer-bottom">
@@ -884,6 +884,318 @@ def render_booking_widget(selected_dept: str = "", start_open: bool = False, con
 # ---------------------------------------------------------------------------
 # Public Website Routes
 # ---------------------------------------------------------------------------
+
+def record_doctor_login(conn, identifier, doctor_name=None):
+    from datetime import datetime
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute(
+        "INSERT INTO doctor_login_logs (doctor_identifier, doctor_name, logged_in_at) VALUES (?, ?, ?)",
+        (str(identifier), doctor_name or str(identifier), now_str),
+    )
+
+def get_recent_doctor_logins(conn, limit=25):
+    try:
+        rows = conn.execute(
+            "SELECT id, doctor_identifier, doctor_name, logged_in_at FROM doctor_login_logs ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(r) if hasattr(r, "keys") else {
+            "id": r[0],
+            "doctor_identifier": r[1],
+            "doctor_name": r[2],
+            "logged_in_at": r[3],
+        } for r in rows]
+    except Exception:
+        return []
+
+
+def _ensure_doctor_login_table(conn):
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS doctor_login_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            doctor_email TEXT NOT NULL,
+            doctor_name TEXT NOT NULL,
+            logged_in_at TEXT NOT NULL
+        )
+        """
+    )
+
+def record_doctor_login_event(email, doctor_name=None):
+    from datetime import datetime
+    c = _doc_db()
+    try:
+        _ensure_doctor_login_table(c)
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        em = str(email or "doctor").strip()
+        nm = str(doctor_name or em).strip()
+        c.execute(
+            "INSERT INTO doctor_login_logs (doctor_email, doctor_name, logged_in_at) VALUES (?, ?, ?)",
+            (em, nm, ts),
+        )
+        c.commit()
+    finally:
+        c.close()
+
+def get_doctor_login_activity_html(limit=25):
+    import html
+    c = _doc_db()
+    try:
+        _ensure_doctor_login_table(c)
+        rows = c.execute(
+            "SELECT doctor_email, doctor_name, logged_in_at FROM doctor_login_logs ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        out = []
+        for r in rows:
+            em = html.escape(str(r["doctor_email"] if hasattr(r, "keys") else r[0]))
+            nm = html.escape(str(r["doctor_name"] if hasattr(r, "keys") else r[1]))
+            ts = html.escape(str(r["logged_in_at"] if hasattr(r, "keys") else r[2]))
+            user_str = f"{nm} ({em})" if nm and nm != em else em
+            out.append(f"<tr><td>{ts}</td><td>{user_str}</td><td>Doctor logged in</td></tr>")
+        return "".join(out)
+    except Exception:
+        return ""
+    finally:
+        c.close()
+
+
+def record_doctor_login_event(email, doctor_name=None):
+    from datetime import datetime
+    c = _doc_db()
+    try:
+        _ensure_doctor_login_table(c)
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        em = str(email or "doctor").strip()
+        nm = str(doctor_name or em).strip()
+        c.execute(
+            "INSERT INTO doctor_login_logs (doctor_email, doctor_name, logged_in_at) VALUES (?, ?, ?)",
+            (em, nm, ts),
+        )
+        c.commit()
+    finally:
+        c.close()
+
+def get_doctor_login_activity_html(limit=25):
+    import html
+    c = _doc_db()
+    try:
+        _ensure_doctor_login_table(c)
+        rows = c.execute(
+            "SELECT doctor_email, doctor_name, logged_in_at FROM doctor_login_logs ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        out = []
+        for r in rows:
+            em = html.escape(str(r["doctor_email"] if hasattr(r, "keys") else r[0]))
+            nm = html.escape(str(r["doctor_name"] if hasattr(r, "keys") else r[1]))
+            ts = html.escape(str(r["logged_in_at"] if hasattr(r, "keys") else r[2]))
+            user_str = f"{nm} ({em})" if nm and nm != em else em
+            out.append(f"<tr><td>{ts}</td><td>{user_str}</td><td>Doctor logged in</td></tr>")
+        return "".join(out)
+    except Exception:
+        return ""
+    finally:
+        c.close()
+
+
+def log_doctor_login(conn, identifier, doctor_name=None):
+    from datetime import datetime
+    _ensure_doctor_login_table(conn)
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    ident = str(identifier or "doctor").strip()
+    name = str(doctor_name or ident).strip()
+    conn.execute(
+        "INSERT INTO doctor_login_logs (doctor_identifier, doctor_name, logged_in_at) VALUES (?, ?, ?)",
+        (ident, name, ts),
+    )
+
+def build_doctor_login_activity_rows(conn, limit=25):
+    import html
+    try:
+        _ensure_doctor_login_table(conn)
+        rows = conn.execute(
+            "SELECT doctor_identifier, doctor_name, logged_in_at FROM doctor_login_logs ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        out = []
+        for r in rows:
+            ident = html.escape(str(r["doctor_identifier"] if hasattr(r, "keys") else r[0]))
+            name = html.escape(str(r["doctor_name"] if hasattr(r, "keys") else r[1]))
+            ts = html.escape(str(r["logged_in_at"] if hasattr(r, "keys") else r[2]))
+            user_label = f"{name} ({ident})" if name != ident else ident
+            out.append(
+                f"<tr><td>{ts}</td><td>{user_label}</td><td>Doctor logged in</td></tr>"
+            )
+        return "".join(out)
+    except Exception:
+        return ""
+
+
+def _ensure_doc_login_table(conn):
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS doctor_login_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            doctor_email TEXT NOT NULL,
+            doctor_name TEXT NOT NULL,
+            logged_in_at TEXT NOT NULL
+        )
+        """
+    )
+
+def save_doctor_login_timestamp(email, doctor_name=None):
+    from datetime import datetime
+    c = _doc_db()
+    try:
+        _ensure_doc_login_table(c)
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        em = str(email or "doctor").strip()
+        nm = str(doctor_name or em).strip()
+        c.execute(
+            "INSERT INTO doctor_login_logs (doctor_email, doctor_name, logged_in_at) VALUES (?, ?, ?)",
+            (em, nm, ts),
+        )
+        c.commit()
+    finally:
+        c.close()
+
+def get_doctor_login_activity_tuples(limit=20):
+    c = _doc_db()
+    try:
+        _ensure_doc_login_table(c)
+        rows = c.execute(
+            "SELECT doctor_email, doctor_name, logged_in_at FROM doctor_login_logs ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        items = []
+        for r in rows:
+            em = str(r["doctor_email"] if hasattr(r, "keys") else r[0])
+            nm = str(r["doctor_name"] if hasattr(r, "keys") else r[1])
+            ts = str(r["logged_in_at"] if hasattr(r, "keys") else r[2])
+            usr = f"{nm} ({em})" if nm and nm != em else em
+            items.append((ts, usr, f"Doctor logged in at {ts}"))
+        return items
+    except Exception:
+        return []
+    finally:
+        c.close()
+
+
+def _ensure_doctor_session_log_table(conn):
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS doctor_login_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_token TEXT,
+            doctor_email TEXT NOT NULL,
+            doctor_name TEXT NOT NULL,
+            logged_in_at TEXT NOT NULL,
+            logged_out_at TEXT
+        )
+    """)
+    cols = [
+        r[1] if not hasattr(r, "keys") else r["name"]
+        for r in conn.execute("PRAGMA table_info(doctor_login_logs)").fetchall()
+    ]
+    if "session_token" not in cols:
+        conn.execute("ALTER TABLE doctor_login_logs ADD COLUMN session_token TEXT")
+    if "logged_out_at" not in cols:
+        conn.execute("ALTER TABLE doctor_login_logs ADD COLUMN logged_out_at TEXT")
+
+def start_doctor_login_session_log(email, doctor_name=None):
+    import uuid, sqlite3
+    from datetime import datetime
+    token = str(uuid.uuid4())
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    em = str(email or "doctor").strip()
+    nm = str(doctor_name or em).strip()
+    c = sqlite3.connect('clinic.db')
+    try:
+        _ensure_doctor_session_log_table(c)
+        c.execute(
+            """
+            INSERT INTO doctor_login_logs
+                (session_token, doctor_email, doctor_name, logged_in_at, logged_out_at)
+            VALUES (?, ?, ?, ?, NULL)
+            """,
+            (token, em, nm, now_str),
+        )
+        c.commit()
+    finally:
+        c.close()
+    return token
+
+def finish_doctor_login_session_log(token=None, email=None):
+    import sqlite3
+    from datetime import datetime
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    c = sqlite3.connect('clinic.db')
+    try:
+        _ensure_doctor_session_log_table(c)
+        if token:
+            cur = c.execute(
+                "UPDATE doctor_login_logs SET logged_out_at = ? WHERE session_token = ? AND logged_out_at IS NULL",
+                (now_str, str(token)),
+            )
+            if cur.rowcount == 0 and email:
+                c.execute(
+                    """
+                    UPDATE doctor_login_logs
+                    SET logged_out_at = ?
+                    WHERE id = (
+                        SELECT id FROM doctor_login_logs
+                        WHERE doctor_email = ? AND logged_out_at IS NULL
+                        ORDER BY id DESC LIMIT 1
+                    )
+                    """,
+                    (now_str, str(email).strip()),
+                )
+        elif email:
+            c.execute(
+                """
+                UPDATE doctor_login_logs
+                SET logged_out_at = ?
+                WHERE id = (
+                    SELECT id FROM doctor_login_logs
+                    WHERE doctor_email = ? AND logged_out_at IS NULL
+                    ORDER BY id DESC LIMIT 1
+                )
+                """,
+                (now_str, str(email).strip()),
+            )
+        c.commit()
+    finally:
+        c.close()
+
+def get_doctor_session_logs(limit=100):
+    import sqlite3
+    c = sqlite3.connect('clinic.db')
+    c.row_factory = sqlite3.Row
+    try:
+        _ensure_doctor_session_log_table(c)
+        rows = c.execute(
+            """
+            SELECT id, doctor_email, doctor_name, logged_in_at, logged_out_at
+            FROM doctor_login_logs
+            ORDER BY id DESC LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+        out = []
+        for r in rows:
+            out.append({
+                "id": r["id"] if hasattr(r, "keys") else r[0],
+                "doctor_email": r["doctor_email"] if hasattr(r, "keys") else r[1],
+                "doctor_name": r["doctor_name"] if hasattr(r, "keys") else r[2],
+                "logged_in_at": r["logged_in_at"] if hasattr(r, "keys") else r[3],
+                "logged_out_at": r["logged_out_at"] if hasattr(r, "keys") else r[4],
+            })
+        return out
+    except Exception:
+        return []
+    finally:
+        c.close()
+
 @app.route("/")
 def home():
     cards_html = []
@@ -1717,6 +2029,55 @@ def doctor_admin_logout():
     return redirect(url_for("doctor_admin_login"))
 
 
+@app.route("/admin/doctors-activity")
+def admin_doctors_activity():
+    import html
+    if not _is_admin_logged_in():
+        return redirect(url_for("admin_login"))
+    logs = get_doctor_session_logs(100)
+    rows_html = []
+    for item in logs:
+        doc_name = html.escape(str(item.get("doctor_name") or ""))
+        doc_email = html.escape(str(item.get("doctor_email") or ""))
+        login_dt = html.escape(str(item.get("logged_in_at") or "—"))
+        raw_out = item.get("logged_out_at")
+        logout_dt = html.escape(str(raw_out)) if raw_out else "<span style=\"color:#0f766e;font-weight:600;\">Still logged in</span>"
+        rows_html.append(f"<tr><td>{doc_name}</td><td>{doc_email}</td><td>{login_dt}</td><td>{logout_dt}</td></tr>")
+    table_body = "".join(rows_html) or "<tr><td colspan=\"4\">No doctor login or logout activity recorded yet.</td></tr>"
+    page_body = f'''
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+      <div>
+        <h2 style="margin:0;">DOCTORS RECENT ACTIVITY</h2>
+        <p style="margin:4px 0 0 0;color:#475569;">Date and time each doctor logged into their account and logged out.</p>
+      </div>
+      <a href="/admin/dashboard" class="btn">Back to Admin Dashboard</a>
+    </div>
+    <div class="card">
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Doctor</th>
+              <th>Email</th>
+              <th>Logged In (Date &amp; Time)</th>
+              <th>Logged Out (Date &amp; Time)</th>
+            </tr>
+          </thead>
+          <tbody>{table_body}</tbody>
+        </table>
+      </div>
+    </div>
+    '''
+    return render_template_string(
+        _portal_shell(
+            "Doctors Recent Activity",
+            page_body,
+            role_label="Admin: " + (str(session.get("admin_name")) or "Administrator"),
+            dashboard_href="/admin/dashboard",
+            logout_href="/admin/portal-logout",
+        )
+    )
+
 @app.route("/admin/dashboard")
 @_admin_required
 def admin_dashboard():
@@ -1739,6 +2100,11 @@ def admin_dashboard():
         for r in conn.execute("SELECT patient_name, created_at FROM doctor_prescriptions ORDER BY id DESC LIMIT 5").fetchall():
             activity.append((r["created_at"] or "", r["patient_name"] or "Patient", "Received prescription"))
         activity.sort(key=lambda item: item[0], reverse=True)
+        try:
+            activity.extend(get_doctor_login_activity_tuples())
+            activity.sort(key=lambda item: str(item[0]), reverse=True)
+        except Exception:
+            pass
         activity = activity[:8]
     finally:
         conn.close()
@@ -1764,6 +2130,7 @@ def admin_dashboard():
         <a href="/doctor/create" class="btn btn-green">+ Add Doctor</a>
         <a href="/doctor/appointments" class="btn btn-blue">Appointments</a>
         <a href="/admin/reports" class="btn btn-amber">Reports</a>
+      <a href="/admin/doctors-activity" class="btn" style="background:#0f766e;color:#fff;">DOCTORS RECENT ACTIVITY</a>
       </div>
     </div>
 
@@ -1902,10 +2269,31 @@ def doctor_login():
             conn.close()
         if doc and _check_pw(doc["password_hash"], password):
             session["doctor_id"] = doc["id"]
+            try:
+                _log_conn = get_db()
+                record_doctor_login(_log_conn, request.form.get('email') or request.form.get('username') or 'doctor', session.get('doctor_name'))
+                _log_conn.commit()
+            except Exception:
+                pass
             session["doctor_name"] = doc["full_name"]
+            try:
+                _de = (request.form.get("email") or email or "").strip()
+                _dn = str(doc["full_name"] or _de).strip()
+                session["doctor_email"] = _de
+                session["doctor_login_token"] = start_doctor_login_session_log(_de, _dn)
+            except Exception:
+                pass
             next_url = request.args.get("next") or url_for("doctor_dashboard")
             if not next_url.startswith("/"):
                 next_url = url_for("doctor_dashboard")
+            try:
+                _lc = get_db()
+                _lid = request.form.get('email') or request.form.get('username') or session.get('doctor_email') or 'doctor'
+                _lname = session.get('doctor_name') or _lid
+                log_doctor_login(_lc, _lid, _lname)
+                _lc.commit()
+            except Exception:
+                pass
             return redirect(next_url)
         error = "Invalid email or password."
 
@@ -1931,6 +2319,11 @@ def doctor_login():
 def doctor_logout():
     session.pop("doctor_id", None)
     session.pop("doctor_name", None)
+    try:
+        finish_doctor_login_session_log(session.get('doctor_login_token'), session.get('doctor_email'))
+    except Exception:
+        pass
+    session.pop('doctor_login_token', None)
     return redirect(url_for("doctor_login"))
 
 
