@@ -1508,5 +1508,577 @@ def admin_logout():
 
 init_db()
 
+
+
+# === DOCTOR PORTAL EXTENSION ===
+from datetime import date as _date
+from functools import wraps as _wraps
+from werkzeug.security import check_password_hash as _check_pw, generate_password_hash as _gen_pw
+
+
+def _doc_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _init_doctor_portal_db():
+    conn = _doc_db()
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS doctors (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                specialty TEXT DEFAULT 'General Medicine',
+                password_hash TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS doctor_prescriptions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doctor_id INTEGER NOT NULL,
+                patient_name TEXT NOT NULL,
+                phone TEXT DEFAULT '',
+                medications TEXT NOT NULL,
+                instructions TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (doctor_id) REFERENCES doctors(id)
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS doctor_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doctor_id INTEGER NOT NULL,
+                patient_name TEXT NOT NULL,
+                report_title TEXT NOT NULL,
+                findings TEXT NOT NULL,
+                recommendations TEXT DEFAULT '',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (doctor_id) REFERENCES doctors(id)
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS clinical_ops_notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doctor_id INTEGER,
+                note_text TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+_init_doctor_portal_db()
+
+
+def _doctor_required(view_func):
+    @_wraps(view_func)
+    def wrapped(*args, **kwargs):
+        if not session.get("doctor_id"):
+            return redirect(url_for("doctor_login", next=request.path))
+        return view_func(*args, **kwargs)
+    return wrapped
+
+
+def _doctor_shell(page_title, body_html, doctor_name=None, flash_msg=None, flash_type="info"):
+    clinic_name = CLINIC_INFO.get("name", "Innocent Souls Medical Private Clinic Limited")
+    clinic_loc = CLINIC_INFO.get("location", "Kasungu Town, opposite Kasungu Stadium")
+    clinic_phone = CLINIC_INFO.get("phone_primary", "")
+    clinic_email = CLINIC_INFO.get("email", "")
+    banner_html = ""
+    if flash_msg:
+        bg = "#dcfce7" if flash_type == "success" else ("#fee2e2" if flash_type == "error" else "#e0f2fe")
+        fg = "#166534" if flash_type == "success" else ("#991b1b" if flash_type == "error" else "#075985")
+        banner_html = f'<div style="background:{bg};color:{fg};padding:12px 16px;border-radius:10px;margin-bottom:18px;font-weight:600;">{html.escape(flash_msg)}</div>'
+
+    nav_right = ""
+    if doctor_name:
+        nav_right = f"""
+            <span style="margin-right:14px;color:#cbd5e1;font-size:14px;">Dr. {html.escape(doctor_name)}</span>
+            <a href="/doctor/dashboard" style="color:#fff;text-decoration:none;margin-right:14px;font-size:14px;">Dashboard</a>
+            <a href="/doctor/logout" style="background:#ef4444;color:#fff;text-decoration:none;padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;">Logout</a>
+        """
+    else:
+        nav_right = """
+            <a href="/doctor/login" style="color:#fff;text-decoration:none;margin-right:14px;font-size:14px;">Doctor Login</a>
+            <a href="/doctor/register" style="background:#16a34a;color:#fff;text-decoration:none;padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;">Create Doctor</a>
+        """
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{html.escape(page_title)} - {html.escape(clinic_name)}</title>
+  <style>
+    * {{ box-sizing: border-box; }}
+    body {{ margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:#f1f5f9; color:#0f172a; }}
+    header {{ background:#0f172a; color:#fff; padding:14px 20px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; }}
+    .brand {{ font-weight:700; font-size:17px; color:#fff; text-decoration:none; }}
+    .sub-brand {{ font-size:12px; color:#94a3b8; }}
+    .container {{ max-width:1100px; margin:24px auto; padding:0 16px; }}
+    .card {{ background:#fff; border-radius:12px; padding:20px; box-shadow:0 2px 10px rgba(15,23,42,0.06); margin-bottom:20px; }}
+    .grid-4 {{ display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:16px; margin-bottom:20px; }}
+    .stat-card {{ background:#fff; border-radius:12px; padding:18px; box-shadow:0 2px 10px rgba(15,23,42,0.06); border-top:4px solid #0284c7; display:flex; flex-direction:column; justify-content:space-between; }}
+    .btn {{ display:inline-block; padding:9px 14px; border-radius:8px; text-decoration:none; font-weight:600; font-size:14px; border:none; cursor:pointer; }}
+    .btn-green {{ background:#16a34a; color:#fff; }}
+    .btn-blue {{ background:#0284c7; color:#fff; }}
+    .btn-teal {{ background:#0d9488; color:#fff; }}
+    .btn-dark {{ background:#1e293b; color:#fff; }}
+    .btn-light {{ background:#e2e8f0; color:#0f172a; }}
+    input, select, textarea {{ width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; margin-top:6px; margin-bottom:14px; font-family:inherit; }}
+    label {{ font-weight:600; font-size:14px; }}
+    table {{ width:100%; border-collapse:collapse; font-size:14px; }}
+    th, td {{ text-align:left; padding:10px 8px; border-bottom:1px solid #e2e8f0; }}
+    th {{ background:#f8fafc; font-weight:700; }}
+    footer {{ background:#0f172a; color:#cbd5e1; padding:24px 20px; margin-top:40px; font-size:13px; }}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <a class="brand" href="/">{html.escape(clinic_name)}</a>
+      <div class="sub-brand">{html.escape(clinic_loc)}</div>
+    </div>
+    <div>{nav_right}</div>
+  </header>
+  <div class="container">
+    {banner_html}
+    {body_html}
+  </div>
+  <footer>
+    <div style="max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;">
+      <div><strong>{html.escape(clinic_name)}</strong><br>{html.escape(clinic_loc)}</div>
+      <div>Phone: {html.escape(clinic_phone)}<br>Email: {html.escape(clinic_email)}</div>
+    </div>
+  </footer>
+</body>
+</html>"""
+
+
+@app.route("/doctor/create", methods=["GET", "POST"])
+@app.route("/doctor/register", methods=["GET", "POST"])
+def doctor_register():
+    error = None
+    if request.method == "POST":
+        full_name = (request.form.get("full_name") or "").strip()
+        email = (request.form.get("email") or "").strip().lower()
+        specialty = (request.form.get("specialty") or "General Medicine").strip()
+        password = request.form.get("password") or ""
+        if not full_name or not email or not password:
+            error = "Please enter full name, email, and password."
+        elif len(password) < 6:
+            error = "Password must be at least 6 characters."
+        else:
+            conn = _doc_db()
+            try:
+                conn.execute(
+                    "INSERT INTO doctors (full_name, email, specialty, password_hash) VALUES (?, ?, ?, ?)",
+                    (full_name, email, specialty, _gen_pw(password)),
+                )
+                conn.commit()
+                return redirect(url_for("doctor_login", created="1"))
+            except sqlite3.IntegrityError:
+                error = "A doctor account with that email already exists."
+            finally:
+                conn.close()
+
+    err_html = f'<div style="background:#fee2e2;color:#991b1b;padding:10px 14px;border-radius:8px;margin-bottom:14px;">{html.escape(error)}</div>' if error else ""
+    body = f"""
+    <div class="card" style="max-width:460px;margin:20px auto;">
+      <h2 style="margin-top:0;">Create Doctor</h2>
+      <p style="color:#64748b;font-size:14px;">Register a clinician account for Innocent Souls Clinic.</p>
+      {err_html}
+      <form method="post">
+        <label>Doctor Name</label>
+        <input type="text" name="full_name" placeholder="e.g. Maxwell" required />
+        <label>Email Address</label>
+        <input type="email" name="email" placeholder="doctor@clinic.org" required />
+        <label>Specialty / Department</label>
+        <input type="text" name="specialty" value="General Medicine" />
+        <label>Password</label>
+        <input type="password" name="password" placeholder="Create password" required />
+        <button type="submit" class="btn btn-green" style="width:100%;">Create Doctor</button>
+      </form>
+      <p style="margin-top:14px;font-size:13px;text-align:center;">
+        Already have an account? <a href="/doctor/login">Doctor Login</a>
+      </p>
+    </div>
+    """
+    return render_template_string(_doctor_shell("Create Doctor", body))
+
+
+@app.route("/doctor/login", methods=["GET", "POST"])
+def doctor_login():
+    error = None
+    flash_msg = "Doctor account created. Please sign in." if request.args.get("created") == "1" else None
+    flash_type = "success" if flash_msg else "info"
+    if request.method == "POST":
+        email = (request.form.get("email") or "").strip().lower()
+        password = request.form.get("password") or ""
+        conn = _doc_db()
+        try:
+            doc = conn.execute("SELECT * FROM doctors WHERE email = ?", (email,)).fetchone()
+        finally:
+            conn.close()
+        if doc and _check_pw(doc["password_hash"], password):
+            session["doctor_id"] = doc["id"]
+            session["doctor_name"] = doc["full_name"]
+            next_url = request.args.get("next") or url_for("doctor_dashboard")
+            if not next_url.startswith("/"):
+                next_url = url_for("doctor_dashboard")
+            return redirect(next_url)
+        error = "Invalid email or password."
+
+    err_html = f'<div style="background:#fee2e2;color:#991b1b;padding:10px 14px;border-radius:8px;margin-bottom:14px;">{html.escape(error)}</div>' if error else ""
+    body = f"""
+    <div class="card" style="max-width:440px;margin:20px auto;">
+      <h2 style="margin-top:0;">Doctor Portal Login</h2>
+      <p style="color:#64748b;font-size:14px;">Sign in to manage appointments, patients, prescriptions, and reports.</p>
+      {err_html}
+      <form method="post">
+        <label>Email Address</label>
+        <input type="email" name="email" required />
+        <label>Password</label>
+        <input type="password" name="password" required />
+        <button type="submit" class="btn btn-blue" style="width:100%;">Sign In</button>
+      </form>
+      <p style="margin-top:14px;font-size:13px;text-align:center;">
+        Need a clinician account? <a href="/doctor/register">Create Doctor</a>
+      </p>
+    </div>
+    """
+    return render_template_string(_doctor_shell("Doctor Login", body, flash_msg=flash_msg, flash_type=flash_type))
+
+
+@app.route("/doctor/logout")
+def doctor_logout():
+    session.pop("doctor_id", None)
+    session.pop("doctor_name", None)
+    return redirect(url_for("doctor_login"))
+
+
+@app.route("/doctor/dashboard")
+@_doctor_required
+def doctor_dashboard():
+    today_str = _date.today().isoformat()
+    conn = _doc_db()
+    try:
+        total_appts = conn.execute("SELECT COUNT(*) AS c FROM appointments").fetchone()["c"]
+        pending_appts = conn.execute(
+            "SELECT COUNT(*) AS c FROM appointments WHERE LOWER(COALESCE(status, '')) LIKE '%pend%' OR LOWER(COALESCE(payment_status, '')) = 'pending'"
+        ).fetchone()["c"]
+        today_appts = conn.execute(
+            "SELECT COUNT(*) AS c FROM appointments WHERE preferred_date = ?",
+            (today_str,),
+        ).fetchone()["c"]
+        patient_count = conn.execute("SELECT COUNT(*) AS c FROM patients").fetchone()["c"]
+        if patient_count == 0:
+            patient_count = conn.execute(
+                "SELECT COUNT(DISTINCT COALESCE(NULLIF(TRIM(patient_name), ''), TRIM(full_name))) AS c FROM appointments"
+            ).fetchone()["c"]
+        rx_count = conn.execute("SELECT COUNT(*) AS c FROM doctor_prescriptions").fetchone()["c"]
+        report_count = conn.execute("SELECT COUNT(*) AS c FROM doctor_reports").fetchone()["c"]
+        latest_ops = conn.execute("SELECT * FROM clinical_ops_notes ORDER BY id DESC LIMIT 3").fetchall()
+    finally:
+        conn.close()
+
+    ops_items = ""
+    for n in latest_ops:
+        ops_items += f'<li style="margin-bottom:6px;"><strong>{html.escape(n["created_at"])}:</strong> {html.escape(n["note_text"])}</li>'
+    if not ops_items:
+        ops_items = "<li>Ensure all diagnoses, prescriptions, and clinical reports are recorded accurately.</li>"
+
+    body = f"""
+    <div class="card">
+      <h2 style="margin:0 0 4px 0;">Welcome, Dr. {html.escape(session.get("doctor_name", ""))}</h2>
+      <div style="color:#64748b;font-size:14px;">Clinical management control desk, patient records, and daily operations.</div>
+    </div>
+
+    <div class="grid-4">
+      <div class="stat-card">
+        <div>
+          <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Appointments</div>
+          <div style="font-size:14px;color:#334155;">Total: <strong>{total_appts}</strong></div>
+          <div style="font-size:14px;color:#334155;">Pending: <strong>{pending_appts}</strong></div>
+          <div style="font-size:14px;color:#334155;margin-bottom:14px;">Today: <strong>{today_appts}</strong></div>
+        </div>
+        <a href="/doctor/appointments" class="btn btn-green" style="text-align:center;">Open Schedule</a>
+      </div>
+
+      <div class="stat-card" style="border-top-color:#06b6d4;">
+        <div>
+          <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Patient Registry</div>
+          <div style="font-size:14px;color:#334155;">Active Patients: <strong>{patient_count}</strong></div>
+          <div style="font-size:13px;color:#64748b;margin-bottom:14px;">Manage patient records</div>
+        </div>
+        <a href="/doctor/patients" class="btn btn-blue" style="text-align:center;">View Registry</a>
+      </div>
+
+      <div class="stat-card" style="border-top-color:#0ea5e9;">
+        <div>
+          <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Prescriptions</div>
+          <div style="font-size:14px;color:#334155;">Total Records: <strong>{rx_count}</strong></div>
+          <div style="font-size:13px;color:#64748b;margin-bottom:14px;">Medical prescriptions issued</div>
+        </div>
+        <a href="/doctor/prescriptions" class="btn btn-teal" style="text-align:center;">Write New</a>
+      </div>
+
+      <div class="stat-card" style="border-top-color:#15803d;">
+        <div>
+          <div style="font-weight:700;font-size:16px;margin-bottom:8px;">Reports</div>
+          <div style="font-size:14px;color:#334155;">Total Reports: <strong>{report_count}</strong></div>
+          <div style="font-size:13px;color:#64748b;margin-bottom:14px;">View &amp; create clinical reports</div>
+        </div>
+        <a href="/doctor/reports" class="btn btn-green" style="text-align:center;">Open Reports</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Clinical Operations Update</h3>
+      <p style="color:#475569;font-size:14px;">Ensure all diagnoses, prescriptions, and clinical reports are recorded accurately. Use the quick actions below to manage consultations efficiently.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+        <a href="/doctor/appointments" class="btn btn-light">Check Appointments</a>
+        <a href="/doctor/patients" class="btn btn-light">Search Patients</a>
+        <a href="/doctor/reports" class="btn btn-light">Reports</a>
+      </div>
+      <ul style="margin:0;padding-left:18px;color:#334155;font-size:13px;">{ops_items}</ul>
+    </div>
+    """
+    return render_template_string(_doctor_shell("Doctor Dashboard", body, doctor_name=session.get("doctor_name")))
+
+
+@app.route("/doctor/appointments", methods=["GET", "POST"])
+@_doctor_required
+def doctor_appointments():
+    flash_msg = None
+    conn = _doc_db()
+    try:
+        if request.method == "POST":
+            appt_id = request.form.get("appt_id")
+            new_status = (request.form.get("status") or "").strip()
+            if appt_id and new_status:
+                conn.execute("UPDATE appointments SET status = ? WHERE id = ?", (new_status, appt_id))
+                conn.commit()
+                flash_msg = f"Appointment #{appt_id} updated to {new_status}."
+        rows = conn.execute("SELECT * FROM appointments ORDER BY id DESC").fetchall()
+    finally:
+        conn.close()
+
+    tr_html = ""
+    for r in rows:
+        name_val = r["patient_name"] or r["full_name"] or "Patient"
+        tr_html += f"""
+        <tr>
+          <td>#{r["id"]}</td>
+          <td>{html.escape(str(name_val))}</td>
+          <td>{html.escape(str(r["phone"] or ""))}</td>
+          <td>{html.escape(str(r["department"] or ""))}</td>
+          <td>{html.escape(str(r["preferred_date"] or ""))} ({html.escape(str(r["slot_window"] or ""))})</td>
+          <td>{html.escape(str(r["payment_status"] or ""))}</td>
+          <td>
+            <form method="post" style="display:flex;gap:6px;margin:0;">
+              <input type="hidden" name="appt_id" value="{r["id"]}" />
+              <select name="status" style="margin:0;padding:5px;width:auto;">
+                <option value="Pending" {"selected" if (r["status"] or "") == "Pending" else ""}>Pending</option>
+                <option value="Confirmed" {"selected" if (r["status"] or "") == "Confirmed" else ""}>Confirmed</option>
+                <option value="Completed" {"selected" if (r["status"] or "") == "Completed" else ""}>Completed</option>
+                <option value="Cancelled" {"selected" if (r["status"] or "") == "Cancelled" else ""}>Cancelled</option>
+              </select>
+              <button type="submit" class="btn btn-blue" style="padding:5px 10px;font-size:12px;">Save</button>
+            </form>
+          </td>
+        </tr>
+        """
+
+    body = f"""
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <h2 style="margin:0;">Appointments Schedule</h2>
+        <a href="/doctor/dashboard" class="btn btn-light">Back to Dashboard</a>
+      </div>
+      <div style="overflow-x:auto;margin-top:16px;">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Patient</th><th>Phone</th><th>Department</th><th>Date &amp; Slot</th><th>Payment</th><th>Status</th></tr>
+          </thead>
+          <tbody>{tr_html or '<tr><td colspan="7">No appointments found.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+    """
+    return render_template_string(_doctor_shell("Appointments", body, doctor_name=session.get("doctor_name"), flash_msg=flash_msg, flash_type="success"))
+
+
+@app.route("/doctor/patients")
+@_doctor_required
+def doctor_patients():
+    q = (request.args.get("q") or "").strip()
+    conn = _doc_db()
+    try:
+        if q:
+            like = f"%{q}%"
+            rows = conn.execute(
+                "SELECT id, full_name, phone, email, created_at FROM patients WHERE full_name LIKE ? OR phone LIKE ? OR email LIKE ? ORDER BY id DESC",
+                (like, like, like),
+            ).fetchall()
+        else:
+            rows = conn.execute("SELECT id, full_name, phone, email, created_at FROM patients ORDER BY id DESC").fetchall()
+    finally:
+        conn.close()
+
+    tr_html = "".join(
+        f'<tr><td>{r["id"]}</td><td>{html.escape(r["full_name"] or "")}</td><td>{html.escape(r["phone"] or "")}</td><td>{html.escape(r["email"] or "")}</td><td>{html.escape(r["created_at"] or "")}</td></tr>'
+        for r in rows
+    )
+
+    body = f"""
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <h2 style="margin:0;">Patient Registry</h2>
+        <a href="/doctor/dashboard" class="btn btn-light">Back to Dashboard</a>
+      </div>
+      <form method="get" style="display:flex;gap:10px;margin-top:14px;">
+        <input type="text" name="q" value="{html.escape(q)}" placeholder="Search by name, phone, or email..." style="margin:0;" />
+        <button type="submit" class="btn btn-blue">Search</button>
+      </form>
+      <div style="overflow-x:auto;margin-top:16px;">
+        <table>
+          <thead><tr><th>ID</th><th>Full Name</th><th>Phone</th><th>Email</th><th>Registered</th></tr></thead>
+          <tbody>{tr_html or '<tr><td colspan="5">No matching patients found.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+    """
+    return render_template_string(_doctor_shell("Patient Registry", body, doctor_name=session.get("doctor_name")))
+
+
+@app.route("/doctor/prescriptions", methods=["GET", "POST"])
+@_doctor_required
+def doctor_prescriptions():
+    flash_msg = None
+    conn = _doc_db()
+    try:
+        if request.method == "POST":
+            patient_name = (request.form.get("patient_name") or "").strip()
+            phone = (request.form.get("phone") or "").strip()
+            medications = (request.form.get("medications") or "").strip()
+            instructions = (request.form.get("instructions") or "").strip()
+            if patient_name and medications and instructions:
+                conn.execute(
+                    "INSERT INTO doctor_prescriptions (doctor_id, patient_name, phone, medications, instructions) VALUES (?, ?, ?, ?, ?)",
+                    (session["doctor_id"], patient_name, phone, medications, instructions),
+                )
+                conn.commit()
+                flash_msg = f"Prescription saved for {patient_name}."
+        rows = conn.execute("SELECT * FROM doctor_prescriptions ORDER BY id DESC").fetchall()
+    finally:
+        conn.close()
+
+    tr_html = "".join(
+        f'<tr><td>#{r["id"]}</td><td>{html.escape(r["patient_name"])}</td><td>{html.escape(r["medications"])}</td><td>{html.escape(r["instructions"])}</td><td>{html.escape(r["created_at"])}</td></tr>'
+        for r in rows
+    )
+
+    body = f"""
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <h2 style="margin:0;">Prescriptions</h2>
+        <a href="/doctor/dashboard" class="btn btn-light">Back to Dashboard</a>
+      </div>
+      <form method="post" style="margin-top:14px;">
+        <label>Patient Name</label>
+        <input type="text" name="patient_name" required />
+        <label>Phone (Optional)</label>
+        <input type="text" name="phone" />
+        <label>Medications</label>
+        <textarea name="medications" rows="2" placeholder="e.g. Amoxicillin 500mg, Paracetamol 500mg" required></textarea>
+        <label>Dosage &amp; Instructions</label>
+        <textarea name="instructions" rows="2" placeholder="e.g. 1 capsule every 8 hours for 5 days after meals" required></textarea>
+        <button type="submit" class="btn btn-teal">Save Prescription</button>
+      </form>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Issued Prescriptions</h3>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>ID</th><th>Patient</th><th>Medications</th><th>Instructions</th><th>Date</th></tr></thead>
+          <tbody>{tr_html or '<tr><td colspan="5">No prescriptions issued yet.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+    """
+    return render_template_string(_doctor_shell("Prescriptions", body, doctor_name=session.get("doctor_name"), flash_msg=flash_msg, flash_type="success"))
+
+
+@app.route("/doctor/reports", methods=["GET", "POST"])
+@_doctor_required
+def doctor_reports():
+    flash_msg = None
+    conn = _doc_db()
+    try:
+        if request.method == "POST":
+            patient_name = (request.form.get("patient_name") or "").strip()
+            report_title = (request.form.get("report_title") or "").strip()
+            findings = (request.form.get("findings") or "").strip()
+            recommendations = (request.form.get("recommendations") or "").strip()
+            ops_note = (request.form.get("ops_note") or "").strip()
+            if patient_name and report_title and findings:
+                conn.execute(
+                    "INSERT INTO doctor_reports (doctor_id, patient_name, report_title, findings, recommendations) VALUES (?, ?, ?, ?, ?)",
+                    (session["doctor_id"], patient_name, report_title, findings, recommendations),
+                )
+                if ops_note:
+                    conn.execute(
+                        "INSERT INTO clinical_ops_notes (doctor_id, note_text) VALUES (?, ?)",
+                        (session["doctor_id"], ops_note),
+                    )
+                conn.commit()
+                flash_msg = f"Clinical report '{report_title}' created for {patient_name}."
+        reports = conn.execute("SELECT * FROM doctor_reports ORDER BY id DESC").fetchall()
+    finally:
+        conn.close()
+
+    tr_html = "".join(
+        f'<tr><td>#{r["id"]}</td><td>{html.escape(r["patient_name"])}</td><td><strong>{html.escape(r["report_title"])}</strong></td><td>{html.escape(r["findings"])}</td><td>{html.escape(r["recommendations"])}</td><td>{html.escape(r["created_at"])}</td></tr>'
+        for r in reports
+    )
+
+    body = f"""
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <h2 style="margin:0;">Create &amp; View Clinical Reports</h2>
+        <a href="/doctor/dashboard" class="btn btn-light">Back to Dashboard</a>
+      </div>
+      <form method="post" style="margin-top:14px;">
+        <label>Patient Name</label>
+        <input type="text" name="patient_name" required />
+        <label>Report Title</label>
+        <input type="text" name="report_title" placeholder="e.g. Outpatient Consultation Summary" required />
+        <label>Clinical Findings / Diagnosis</label>
+        <textarea name="findings" rows="3" required></textarea>
+        <label>Recommendations / Follow-up</label>
+        <textarea name="recommendations" rows="2"></textarea>
+        <label>Clinical Operations Update Note (Optional)</label>
+        <input type="text" name="ops_note" placeholder="e.g. Lab queue cleared for OPD afternoon session" />
+        <button type="submit" class="btn btn-green">Create Report</button>
+      </form>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Clinical Reports Archive</h3>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>ID</th><th>Patient</th><th>Title</th><th>Findings</th><th>Recommendations</th><th>Created</th></tr></thead>
+          <tbody>{tr_html or '<tr><td colspan="6">No clinical reports created yet.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+    """
+    return render_template_string(_doctor_shell("Clinical Reports", body, doctor_name=session.get("doctor_name"), flash_msg=flash_msg, flash_type="success"))
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
