@@ -1903,7 +1903,7 @@ def _admin_required(view_func):
 def _doctor_required(view_func):
     @_wraps(view_func)
     def wrapped(*args, **kwargs):
-        if not session.get("doctor_id"):
+        if not (session.get("doctor_id") or _is_admin_logged_in()):
             return redirect(url_for("doctor_login", next=request.path))
         return view_func(*args, **kwargs)
     return wrapped
