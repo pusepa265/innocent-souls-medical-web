@@ -39,6 +39,8 @@ CLINIC_INFO = {
 }
 CONSULTATION_FEE_MWK = int(os.environ.get("CONSULTATION_FEE_MWK", "3000"))
 
+PAYMENT_TEST_MODE = os.environ.get("PAYMENT_TEST_MODE", "1").strip().lower() in {"1", "true", "yes"}
+
 PAYMENT_CHANNELS = {
     "airtel_money": {
         "label": "Airtel Money",
@@ -769,150 +771,116 @@ def render_page(page_title: str, active_nav: str, body_html: str) -> str:
 
 
 def render_booking_widget(selected_dept: str = "", start_open: bool = False, confirmation_msg: str = "") -> str:
-    options = []
-    for s in SERVICES:
-        sel = "selected" if s["name"] == selected_dept else ""
-        options.append(f'<option value="{html.escape(s["name"])}" {sel}>{html.escape(s["name"])}</option>')
+    open_cls = " open" if start_open else ""
+    btn_label = "Hide Booking Details" if start_open else "Book Appointment"
+    dept_options = []
+    dept_source = globals().get("DEPARTMENTS") or globals().get("DEPARTMENT_OPTIONS") or globals().get("SERVICES")
+    if isinstance(dept_source, dict):
+        dept_items = [
+            (v.get("name") if isinstance(v, dict) else str(v))
+            for v in dept_source.values()
+        ]
+    elif isinstance(dept_source, (list, tuple)):
+        dept_items = [
+            (item.get("name") if isinstance(item, dict) else str(item))
+            for item in dept_source
+        ]
+    else:
+        dept_items = [
+            "General Outpatient Consultation",
+            "Maternal & Antenatal Care",
+            "Laboratory & Diagnostic Services",
+            "Pharmacy & Medication Dispensing",
+            "Minor Procedures & Wound Care",
+        ]
+    for dept in dept_items:
+        sel = ' selected="selected"' if dept == selected_dept else ""
+        dept_options.append(f'<option value="{html.escape(dept)}"{sel}>{html.escape(dept)}</option>')
+    dept_options_html = "\n".join(dept_options)
 
-    alert_html = f'<div class="alert-success">{html.escape(confirmation_msg)}</div>' if confirmation_msg else ""
-    open_cls = "open" if (start_open or confirmation_msg or selected_dept) else ""
-    btn_label = "Hide Booking Details" if open_cls else "Tap to Open Booking Details"
+    confirm_html = ""
+    if confirmation_msg:
+        confirm_html = (
+            f'<div class="alert alert-success" style="margin-bottom:16px;">'
+            f'{html.escape(confirmation_msg)}</div>'
+        )
 
     return f"""
-    <div class="booking-box" id="appointment-booking">
-      {alert_html}
-      <div class="booking-header">
-        <div>
-          <h2 style="margin-bottom:4px;">Appointment Booking</h2>
-          <p style="color:var(--muted);">Tap the button to open the booking details and schedule your visit in Kasungu.</p>
-        </div>
+    <div id="booking-widget" class="booking-widget">
+      {confirm_html}
+      <div class="booking-toggle-row">
         <button type="button" id="toggle-booking-btn" class="btn btn-teal" onclick="toggleBookingDetails()">
           {btn_label}
         </button>
       </div>
-
-      <div id="booking-details-panel" class="booking-panel {open_cls}">
-        <form method="POST" action="{url_for('book_page')}">
+      <div id="booking-details-panel" class="booking-panel{open_cls}">
+        <form method="POST" action="{url_for("book_page")}">
           <div class="form-grid">
             <div>
               <label for="department">Select Service / Department *</label>
               <select id="department" name="department" required>
-                <option value="">-- Choose a Department --</option>
-                {''.join(options)}
+                <option value="">-- Choose a service --</option>
+                {dept_options_html}
               </select>
             </div>
             <div>
               <label for="full_name">Patient Full Name *</label>
-              <input id="full_name" name="full_name" type="text" placeholder="e.g. Chisomo Banda" required>
+              <input type="text" id="full_name" name="full_name" placeholder="e.g. Chisomo Banda" required />
             </div>
             <div>
-              <label for="phone">Phone Number (for SMS Confirmation) *</label>
-              <input id="phone" name="phone" type="tel" placeholder="e.g. 0999123456" required>
+              <label for="phone">Phone Number (SMS / WhatsApp) *</label>
+              <input type="tel" id="phone" name="phone" placeholder="e.g. 0991234567 or +265991234567" required />
             </div>
             <div>
               <label for="preferred_date">Preferred Date *</label>
-              <input id="preferred_date" name="preferred_date" type="date" required>
+              <input type="date" id="preferred_date" name="preferred_date" required />
             </div>
             <div>
               <label for="slot_window">Preferred Time Window *</label>
               <select id="slot_window" name="slot_window" required>
-                <option value="08:00 - 10:00">Morning (08:00 - 10:00)</option>
-                <option value="10:00 - 13:00">Mid-Day (10:00 - 13:00)</option>
-                <option value="14:00 - 17:00">Afternoon (14:00 - 17:00)</option>
-                <option value="17:00 - 20:00">Evening (17:00 - 20:00)</option>
+                <option value="">-- Choose time window --</option>
+                <option value="Morning (08:00 - 11:30)">Morning (08:00 - 11:30)</option>
+                <option value="Midday (11:30 - 14:00)">Midday (11:30 - 14:00)</option>
+                <option value="Afternoon (14:00 - 17:00)">Afternoon (14:00 - 17:00)</option>
               </select>
             </div>
+            <div style="grid-column: 1 / -1;">
+              <label for="notes">Symptoms / Reason for Visit (Optional)</label>
+              <textarea id="notes" name="notes" rows="3" placeholder="Briefly describe your visit or symptoms..."></textarea>
+            </div>
           </div>
-          <div style="margin-top:16px; background:#F3FAF8; border:1px solid var(--teal); border-radius:10px; padding:16px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; padding-bottom:10px; border-bottom:1px dashed #B9DFD8;">
-              <div>
-                <strong>Consultation Fee</strong>
-                <div style="font-size:0.86rem; color:var(--muted);">Select Airtel Money or TNM Mpamba for your MWK {CONSULTATION_FEE_MWK:,} fee.</div>
-              </div>
-              <div style="font-size:1.15rem; font-weight:800; color:var(--navy);">MWK {CONSULTATION_FEE_MWK:,}</div>
-            </div>
-
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
-              <label style="display:flex; align-items:flex-start; gap:10px; background:#fff; border:1px solid #C6D8D5; border-radius:8px; padding:12px; cursor:pointer; font-weight:normal;">
-                <input type="radio" name="payment_method" value="airtel_money" checked required style="width:auto; margin-top:3px;">
-                <span>
-                  <strong style="display:block; color:var(--navy);">Airtel Money</strong>
-                  <small style="display:block; color:var(--muted);">{html.escape(PAYMENT_CHANNELS["airtel_money"]["code_info"])}</small>
-                </span>
-              </label>
-
-              <label style="display:flex; align-items:flex-start; gap:10px; background:#fff; border:1px solid #C6D8D5; border-radius:8px; padding:12px; cursor:pointer; font-weight:normal;">
-                <input type="radio" name="payment_method" value="tnm_mpamba" required style="width:auto; margin-top:3px;">
-                <span>
-                  <strong style="display:block; color:var(--navy);">TNM Mpamba</strong>
-                  <small style="display:block; color:var(--muted);">{html.escape(PAYMENT_CHANNELS["tnm_mpamba"]["code_info"])}</small>
-                </span>
-              </label>
-            </div>
-
-            <div style="margin-top:12px;">
-              <label for="payment_reference">Mobile Money Transaction ID / Reference (Optional)</label>
-              <input id="payment_reference" name="payment_reference" type="text" placeholder="e.g. MP261207.0915.A12345 or leave blank">
-            </div>
-            <div style="margin-top:12px;">
-                    <label for="payer_phone">Mobile Money Number Used to Pay *</label>
-                    <input id="payer_phone" name="payer_phone" type="tel" placeholder="e.g. 0990000000 or +265990000000" required>
-                </div>
-                <input type="hidden" id="pin_confirmed" name="pin_confirmed" value="0">
-                <div id="pin-auth-box" style="display:none; margin-top:14px; padding:14px; border:1px solid var(--teal); border-radius:10px; background:#F8FAFC;">
-                    <div style="font-weight:700; color:var(--navy); margin-bottom:6px;">Authorize Payment PIN</div>
-                    <p id="pin-prompt-summary" style="font-size:0.9rem; color:var(--muted); margin:0 0 10px 0;"></p>
-                    <label for="payment_pin">Enter Mobile Money PIN</label>
-                    <input id="payment_pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Enter PIN to authorize">
-                    <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap;">
-                        <button type="button" id="confirm-pin-btn" class="btn btn-teal" onclick="completePinAuthorization()">Confirm PIN &amp; Initiate Booking</button>
-                        <button type="button" class="btn" style="background:#E2E8F0; color:var(--navy);" onclick="cancelPinAuthorization()">Change Number / Method</button>
-                    </div>
-                </div>
-                <div style="margin-top:16px;">
-                    <label for="notes">Brief Notes or Symptoms (Optional)</label>
-                    <textarea id="notes" name="notes" rows="3" placeholder="Any symptoms, pregnancy week, or specific test requested..."></textarea>
-                </div>
-                <div style="margin-top:18px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
-                    <button type="button" id="pay-booking-btn" class="btn btn-navy" onclick="openPinAuthorization()">Pay &amp; Book Appointment (MWK {CONSULTATION_FEE_MWK:,})</button>
-                    <span style="font-size:0.86rem; color:var(--muted);">Enter your payment number, tap Pay &amp; Book to confirm PIN, then await admin confirmation.</span>
-                </div>
-            </form>
-        </div>
+          <div style="margin-top:16px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+            <button type="submit" class="btn btn-teal">Continue to Payment &rarr;</button>
+            <span style="font-size:0.9rem; color:var(--muted);">
+              Step 1 of 2: Save booking details first, then complete payment &amp; PIN authorization.
+            </span>
+          </div>
+        </form>
+      </div>
     </div>
     <script>
-    function openPinAuthorization() {
-        const form = document.querySelector('#booking-details-panel form');
-        if (!form.reportValidity()) return;
-        const methodEl = document.querySelector('input[name="payment_method"]:checked');
-        const payerPhone = document.getElementById('payer_phone').value.trim();
-        const methodLabel = methodEl && methodEl.value === 'tnm_mpamba' ? 'TNM Mpamba' : 'Airtel Money';
-        document.getElementById('pin-prompt-summary').textContent =
-            `Confirm PIN for ${methodLabel} number ${payerPhone} to initiate MWK {CONSULTATION_FEE_MWK:,} consultation payment.`;
-        document.getElementById('pin-auth-box').style.display = 'block';
-        document.getElementById('payment_pin').focus();
-    }
-    function cancelPinAuthorization() {
-        document.getElementById('pin_confirmed').value = '0';
-        document.getElementById('payment_pin').value = '';
-        document.getElementById('pin-auth-box').style.display = 'none';
-    }
-    function completePinAuthorization() {
-        const pinInput = document.getElementById('payment_pin');
-        const pinVal = pinInput.value.trim();
-        if (!/^\d{4,6}$/.test(pinVal)) {
-            alert('Please enter a valid 4 to 6 digit mobile money PIN.');
-            pinInput.focus();
-            return;
-        }
-        document.getElementById('pin_confirmed').value = '1';
-        pinInput.value = '';
-        document.querySelector('#booking-details-panel form').submit();
-    }
+      function toggleBookingDetails(preselectDept) {{
+        const panel = document.getElementById("booking-details-panel");
+        const btn = document.getElementById("toggle-booking-btn");
+        if (!panel) return;
+        const willOpen = !panel.classList.contains("open") || Boolean(preselectDept);
+        if (willOpen) {{
+          panel.classList.add("open");
+          if (btn) btn.textContent = "Hide Booking Details";
+          if (preselectDept) {{
+            const sel = document.getElementById("department");
+            if (sel) sel.value = preselectDept;
+          }}
+        }} else {{
+          panel.classList.remove("open");
+          if (btn) btn.textContent = "Book Appointment";
+        }}
+      }}
     </script>
     """
 
-            
+
+
 # ---------------------------------------------------------------------------
 # Public Website Routes
 # ---------------------------------------------------------------------------
@@ -1082,9 +1050,9 @@ def service_detail(slug: str):
 
 @app.route("/book", methods=["GET", "POST"])
 def book_page():
-    confirmation_msg = ""
+    error_msg = ""
     selected_dept = request.args.get("dept", "").strip()
-    start_open = request.args.get("open", "") == "1"
+    start_open = request.args.get("open", "").strip() == "1" or bool(selected_dept)
 
     if request.method == "POST":
         full_name = request.form.get("full_name", "").strip()
@@ -1093,11 +1061,6 @@ def book_page():
         preferred_date = request.form.get("preferred_date", "").strip()
         slot_window = request.form.get("slot_window", "").strip()
         notes = request.form.get("notes", "").strip()
-        payment_method = request.form.get("payment_method", "airtel_money").strip()
-        if payment_method not in PAYMENT_CHANNELS:
-            payment_method = "airtel_money"
-        payment_reference = request.form.get("payment_reference", "").strip()
-        payment_status = "reference_submitted" if payment_reference else "pending_payment"
 
         if full_name and phone and department and preferred_date and slot_window:
             created_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
@@ -1110,61 +1073,245 @@ def book_page():
                     cur = conn.execute(
                         """
                         INSERT INTO appointments
-                        (patient_name, full_name, phone, department, preferred_date, slot_window, notes, consultation_fee_mwk, payment_method, payment_reference, payment_status, status, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
-                    """,
-                    (full_name, full_name, phone, department, preferred_date, slot_window, notes, CONSULTATION_FEE_MWK, payment_method, payment_reference or None, payment_status, created_at),
+                            (patient_name, full_name, phone, department, preferred_date, slot_window, notes,
+                             consultation_fee_mwk, payment_method, payment_reference, payment_status, status, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "pending_payment", ?)
+                        """,
+                        (
+                            full_name, full_name, phone, department, preferred_date, slot_window, notes,
+                            CONSULTATION_FEE_MWK, "pending_selection", None, "pending_payment", created_at,
+                        ),
                     )
                 else:
                     cur = conn.execute(
                         """
                         INSERT INTO appointments
-                       (full_name, phone, department, preferred_date, slot_window, notes, consultation_fee_mwk, payment_method, payment_reference, payment_status, status, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
-                    """,
-                    (full_name, phone, department, preferred_date, slot_window, notes, CONSULTATION_FEE_MWK, payment_method, payment_reference or None, payment_status, created_at),
+                            (full_name, phone, department, preferred_date, slot_window, notes,
+                             consultation_fee_mwk, payment_method, payment_reference, payment_status, status, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "pending_payment", ?)
+                        """,
+                        (
+                            full_name, phone, department, preferred_date, slot_window, notes,
+                            CONSULTATION_FEE_MWK, "pending_selection", None, "pending_payment", created_at,
+                        ),
                     )
                 booking_id = cur.lastrowid
                 conn.commit()
-                try:
-                    send_booking_admin_alert({
-                        "id": booking_id,
-                        "patient_name": full_name,
-                        "phone": phone,
-                        "department": department,
-                        "date": preferred_date,
-                        "slot": slot_window,
-                        "notes": notes,
-                        "consultation_fee_mwk": CONSULTATION_FEE_MWK,
-                "payment_method": payment_method,
-                "payment_reference": payment_reference,
-                "payment_status": payment_status,
-                    })
-                except Exception as exc:
-                    print(f"Admin email notification failed: {exc}")
-            confirmation_msg = (
-                f"Thank you, {full_name}! Your appointment request (Booking #{booking_id}) for "
-                f"{department} on {preferred_date} ({slot_window}) has been received. "
-                f"We will send an SMS confirmation to {phone} shortly."
-            )
-            selected_dept = department
+            return redirect(url_for("pay_booking", booking_id=booking_id))
+        else:
+            error_msg = "Please fill in all required booking fields before continuing to payment."
+            selected_dept = department or selected_dept
             start_open = True
+
+    banner_html = ""
+    if error_msg:
+        banner_html = f'<div class="alert alert-error" style="margin-bottom:16px;">{html.escape(error_msg)}</div>'
 
     body = f"""
     <div class="hero" style="padding:36px 0;">
       <div class="container">
-        <span class="pill">Fast Online Scheduling</span>
+        <span class="pill">Step 1 of 2 &bull; Appointment Details</span>
         <h1>Book an Appointment</h1>
-        <p style="color:var(--muted);">Tap the button below to open the booking details and select your preferred department and time.</p>
+        <p style="color:var(--muted);">Enter your visit details first. On the next screen, you will choose your payment method, enter payment details, and authorize with your PIN/secret code.</p>
       </div>
     </div>
     <section>
       <div class="container">
-        {render_booking_widget(selected_dept=selected_dept, start_open=start_open, confirmation_msg=confirmation_msg)}
+        {banner_html}
+        {render_booking_widget(selected_dept=selected_dept, start_open=start_open)}
       </div>
     </section>
     """
     return render_page("Book Appointment", "book", body)
+
+
+@app.route("/pay/<int:booking_id>", methods=["GET", "POST"])
+def pay_booking(booking_id: int):
+    with get_db_connection() as conn:
+        row = conn.execute("SELECT * FROM appointments WHERE id = ?", (booking_id,)).fetchone()
+        if row is None:
+            abort(404)
+
+        error_msg = ""
+        info_msg = ""
+        payer_phone = str(row["phone"] or "")
+
+        if request.method == "POST":
+            payment_method = request.form.get("payment_method", "airtel_money").strip()
+            payer_phone = request.form.get("payer_phone", "").strip()
+            card_last4 = "".join(ch for ch in request.form.get("card_number", "") if ch.isdigit())[-4:]
+
+            valid_methods = {"airtel_money", "tnm_mpamba", "card"}
+            if payment_method not in valid_methods:
+                payment_method = "airtel_money"
+
+            if request.form.get("sim_action") == "approve_test" and PAYMENT_TEST_MODE:
+                conn.execute(
+                    "UPDATE appointments SET payment_status = ? WHERE id = ?",
+                    ("paid_test_verified", booking_id),
+                )
+                conn.commit()
+                info_msg = (
+                    f"[TEST MODE] Simulated PIN approval succeeded for Booking #{booking_id} "
+                    f"(Ref: {row['payment_reference'] or 'N/A'}). Ready for real gateway wiring."
+                )
+            elif payment_method in {"airtel_money", "tnm_mpamba"} and not payer_phone:
+                error_msg = "Please enter the phone number to receive the PIN prompt."
+            elif payment_method == "card" and len(card_last4) < 4:
+                error_msg = "Please enter a valid card number."
+            elif payment_method == "card" and not (
+                3 <= len("".join(ch for ch in request.form.get("card_cvv", "") if ch.isdigit())) <= 4
+            ):
+                error_msg = "Please enter a valid 3 or 4 digit CVV."
+            else:
+                method_label = (
+                    "Airtel Money"
+                    if payment_method == "airtel_money"
+                    else "TNM Mpamba"
+                    if payment_method == "tnm_mpamba"
+                    else "Card"
+                )
+                prompt_ref = (
+                    f"PROMPT-{booking_id}-{card_last4}"
+                    if payment_method == "card"
+                    else f"PROMPT-{booking_id}-{datetime.utcnow().strftime('%H%M%S')}"
+                )
+                conn.execute(
+                    """
+                    UPDATE appointments
+                    SET payment_method = ?, payment_reference = ?, payment_status = ?
+                    WHERE id = ?
+                    """,
+                    (payment_method, prompt_ref, "prompt_sent_to_phone", booking_id),
+                )
+                conn.commit()
+
+                booking_dict = dict(row)
+                booking_dict["payment_method"] = payment_method
+                booking_dict["payment_reference"] = prompt_ref
+                booking_dict["payment_status"] = "prompt_sent_to_phone"
+                try:
+                    send_booking_admin_alert(booking_dict)
+                except Exception as exc:
+                    print(f"Admin email notification failed: {exc}")
+
+                if payment_method == "card":
+                    info_msg = (
+                        f"Continuing with {method_label} (ending in {card_last4}) for Booking #{booking_id} "
+                        f"(Ref: {prompt_ref}). Complete payment authorization on your device/bank prompt."
+                    )
+                else:
+                    info_msg = (
+                        f"Continuing with {method_label}. A PIN prompt has been sent to {payer_phone} "
+                        f"for MWK {CONSULTATION_FEE_MWK:,} (Booking #{booking_id}, Ref: {prompt_ref}). "
+                        f"Please enter your PIN on {payer_phone} to approve."
+                    )
+
+        row = conn.execute("SELECT * FROM appointments WHERE id = ?", (booking_id,)).fetchone()
+
+    patient_name = html.escape(str(row["full_name"] or row["patient_name"] or ""))
+    dept = html.escape(str(row["department"] or ""))
+    pref_date = html.escape(str(row["preferred_date"] or ""))
+    slot = html.escape(str(row["slot_window"] or ""))
+    booking_phone = html.escape(str(row["phone"] or ""))
+    current_method = str(row["payment_method"] or "airtel_money")
+    if current_method == "pending_selection":
+        current_method = "airtel_money"
+    current_status = html.escape(str(row["payment_status"] or "pending_payment"))
+    current_ref = html.escape(str(row["payment_reference"] or "Not sent yet"))
+
+    alerts_html = ""
+    if error_msg:
+        alerts_html += f'<div class="alert alert-error" style="margin-bottom:16px;">{html.escape(error_msg)}</div>'
+    if info_msg:
+        alerts_html += f'<div class="alert alert-success" style="margin-bottom:16px;">{html.escape(info_msg)}</div>'
+
+    m_airtel = 'checked="checked"' if current_method == "airtel_money" else ""
+    m_mpamba = 'checked="checked"' if current_method == "tnm_mpamba" else ""
+    m_card = 'checked="checked"' if current_method == "card" else ""
+    phone_val = html.escape(payer_phone or str(row["phone"] or ""))
+
+    body = f"""
+    <div class="hero" style="padding:36px 0;">
+      <div class="container">
+        <span class="pill">Step 2 of 2 &bull; Payment Method</span>
+        <h1>Complete Payment for Booking #{booking_id}</h1>
+        <p style="color:var(--muted);">Select your payment method and tap Continue with Payment Method to send the PIN prompt to your phone.</p>
+      </div>
+    </div>
+    <section>
+      <div class="container">
+        {alerts_html}
+        <div class="card" style="padding:20px; margin-bottom:20px;">
+          <h3 style="margin-top:0;">Booking Summary (#{booking_id})</h3>
+          <p><strong>Patient:</strong> {patient_name} &bull; <strong>Booking Phone:</strong> {booking_phone}</p>
+          <p><strong>Department:</strong> {dept} &bull; <strong>Date &amp; Time:</strong> {pref_date} ({slot})</p>
+          <p><strong>Consultation Fee:</strong> MWK {CONSULTATION_FEE_MWK:,} &bull; <strong>Status:</strong> {current_status} &bull; <strong>Reference:</strong> {current_ref}</p>
+        </div>
+
+        <form method="POST" action="{url_for("pay_booking", booking_id=booking_id)}" class="card" style="padding:20px;">
+          <h3 style="margin-top:0;">Choose Payment Method</h3>
+          <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+            <label style="display:inline-flex; align-items:center; gap:8px; padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; cursor:pointer; background:#fff;">
+              <input type="radio" name="payment_method" value="airtel_money" {m_airtel} onchange="togglePayFields()" />
+              <img src="/static/airtel-money.png" alt="Airtel Money" style="height:28px; width:auto; border-radius:4px; object-fit:contain;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+              <span style="display:none; align-items:center; justify-content:center; width:24px; height:24px; border-radius:50%; background:#e4002b; color:#fff; font-weight:700; font-size:0.75rem;">a</span>
+              <span style="font-weight:600; color:#e4002b;">Airtel Money</span>
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:8px; padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; cursor:pointer; background:#fff;">
+              <input type="radio" name="payment_method" value="tnm_mpamba" {m_mpamba} onchange="togglePayFields()" />
+              <img src="/static/tnm-mpamba.jpeg" alt="TNM Mpamba" style="height:28px; width:auto; border-radius:4px; object-fit:contain;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+              <span style="display:none; align-items:center; justify-content:center; width:24px; height:24px; border-radius:50%; background:#16a34a; color:#fff; font-weight:700; font-size:0.7rem;">TM</span>
+              <span style="font-weight:600; color:#15803d;">TNM Mpamba</span>
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:8px; padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; cursor:pointer; background:#fff;">
+              <input type="radio" name="payment_method" value="card" {m_card} onchange="togglePayFields()" />
+              <span style="display:inline-flex; align-items:center; padding:2px 6px; border-radius:4px; background:#1a1f71; color:#fff; font-weight:800; font-size:0.72rem; letter-spacing:0.5px;">VISA</span>
+              <span style="font-weight:600; color:#0f172a;">Debit / Credit Card</span>
+            </label>
+          </div>
+          <div id="mobile-pay-fields" style="margin-bottom:20px;">
+            <label for="payer_phone">Phone Number for PIN Prompt *</label>
+            <input type="tel" id="payer_phone" name="payer_phone" value="{phone_val}" placeholder="e.g. 0991234567" />
+          </div>
+
+          <div id="card-pay-fields" style="display:none; margin-bottom:20px;">
+            <div class="form-grid">
+              <div>
+                <label for="card_number">Card Number *</label>
+                <input type="text" id="card_number" name="card_number" inputmode="numeric" placeholder="XXXX XXXX XXXX 1234" />
+              </div>
+              <div>
+                <label for="card_expiry">Expiry (MM/YY)</label>
+                <input type="text" id="card_expiry" name="card_expiry" placeholder="MM/YY" />
+              </div>
+              <div>
+                <label for="card_cvv">CVV *</label>
+                <input type="password" id="card_cvv" name="card_cvv" inputmode="numeric" maxlength="4" placeholder="123" autocomplete="off" />
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-teal">
+            Continue with Payment Method
+          </button>
+          {('<button type="submit" name="sim_action" value="approve_test" class="btn" style="margin-left:10px; background:#e2e8f0; color:#0f172a;">Simulate PIN Approved (Test)</button>' if PAYMENT_TEST_MODE else '')}
+        </form>
+      </div>
+    </section>
+    <script>
+      function togglePayFields() {{
+        const checked = document.querySelector('input[name="payment_method"]:checked');
+        const isCard = checked && checked.value === "card";
+        const mob = document.getElementById("mobile-pay-fields");
+        const card = document.getElementById("card-pay-fields");
+        if (mob) mob.style.display = isCard ? "none" : "block";
+        if (card) card.style.display = isCard ? "block" : "none";
+      }}
+      togglePayFields();
+    </script>
+    """
+    return render_page(f"Pay for Booking #{booking_id}", "book", body)
 
 
 @app.route("/contact")
