@@ -1974,7 +1974,7 @@ def _portal_shell(page_title, body_html, role_label=None, dashboard_href=None, l
         '<meta name="viewport" content="width=device-width, initial-scale=1.0" />'
         '<title>' + html.escape(page_title) + ' - ' + html.escape(clinic_name) + '</title>'
         '<style>' + css + '</style></head><body>'
-        '<header><div><a class="brand-wrap" href="/">' + '' +
+        '<header><div><a class="brand-wrap" href="/"><img src="/static/logo.jpeg" alt="Logo" style="height:44px;width:44px;object-fit:contain;border-radius:8px;flex-shrink:0;" />' + '' +
         '<div><div class="brand-title">INNOCENT SOULS PRIVATE CLINIC LTD</div>'
         '<div class="brand-motto">WE CARE, GOD HEALS</div>'
         '<div class="brand-sub">' + html.escape(clinic_loc) + '</div></div></a></div>'
