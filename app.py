@@ -849,7 +849,8 @@ def render_booking_widget(selected_dept: str = "", start_open: bool = False, con
               <textarea id="notes" name="notes" rows="3" placeholder="Briefly describe your visit or symptoms..."></textarea>
             </div>
           </div>
-          <div style="margin-top:16px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+          <div style="margin-top:14px; padding:10px 14px; border-radius:8px; background:#f0fdfa; border:1px solid #99f6e4; color:#0f766e; font-size:0.92rem;"><strong>Consultation Fee Notice:</strong> You are booking a paid clinic consultation. The applicable consultation fee is confirmed and paid on the next payment &amp; PIN step.</div>
+            <div style="margin-top:16px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
             <button type="submit" class="btn btn-teal">Continue to Payment &rarr;</button>
             <span style="font-size:0.9rem; color:var(--muted);">
               Step 1 of 2: Save booking details first, then complete payment &amp; PIN authorization.
