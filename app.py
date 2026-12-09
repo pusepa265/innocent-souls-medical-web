@@ -1685,7 +1685,7 @@ def is_admin_logged_in() -> bool:
     return bool(session.get("is_admin"))
 
 
-@app.route("/admin", methods=["GET", "POST"])
+@app.route("/admin/bookings", methods=["GET", "POST"])
 def admin_bookings():
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -1987,6 +1987,7 @@ def _portal_shell(page_title, body_html, role_label=None, dashboard_href=None, l
     )
 
 
+@app.route("/admin", methods=["GET", "POST"])
 @app.route("/admin/portal-login", methods=["GET", "POST"])
 def doctor_admin_login():
     error = None
@@ -2100,9 +2101,67 @@ def admin_delete_doctor(doctor_id):
     return redirect(url_for("admin_dashboard"))
 
 
+@app.route("/admin/appointments/clean-completed", methods=["POST"])
+@_admin_required
+def admin_clean_completed_appointments():
+    if not _is_admin_logged_in():
+        return redirect(url_for("admin_login"))
+    conn = _doc_db()
+    try:
+        cur = conn.execute(
+            "DELETE FROM appointments WHERE LOWER(TRIM(COALESCE(status, ''))) = 'completed'"
+        )
+        conn.commit()
+        deleted_count = cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else 0
+        session["admin_notice"] = (
+            f"Cleaned {deleted_count} completed appointment record(s) from the database."
+        )
+    finally:
+        conn.close()
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/patients/clean", methods=["POST"])
+@_admin_required
+def admin_clean_patients_db():
+    if not _is_admin_logged_in():
+        return redirect(url_for("admin_login"))
+    conn = _doc_db()
+    try:
+        cur = conn.execute("DELETE FROM patients")
+        conn.commit()
+        deleted_count = cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else 0
+        session["admin_notice"] = (
+            f"Cleaned {deleted_count} patient record(s) from the patients database."
+        )
+    finally:
+        conn.close()
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/appointments/clean", methods=["POST"])
+@_admin_required
+def admin_clean_appointments():
+    if not _is_admin_logged_in():
+        return redirect(url_for("admin_login"))
+    conn = _doc_db()
+    try:
+        cur = conn.execute("DELETE FROM appointments")
+        conn.commit()
+        deleted_count = cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else 0
+        session["admin_notice"] = (
+            f"Cleaned {deleted_count} patient appointment(s) from the database."
+        )
+    finally:
+        conn.close()
+    return redirect(url_for("admin_dashboard"))
+
+
 @app.route("/admin/dashboard")
 @_admin_required
 def admin_dashboard():
+    notice = session.pop("admin_notice", None)
+    notice_html = f'<div style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;padding:10px 14px;border-radius:8px;margin-bottom:14px;">{html.escape(notice)}</div>' if notice else ""
     conn = _doc_db()
     try:
         total_users = conn.execute("SELECT COUNT(*) AS c FROM patients").fetchone()["c"]
@@ -2178,7 +2237,7 @@ def admin_dashboard():
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <h3 style="margin:0;">Doctors Directory</h3>
-        <a href="/doctor/create" class="btn btn-green">Add Doctor</a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><a href="/doctor/create" class="btn btn-green">Add Doctor</a> <form method="POST" action="/admin/appointments/clean" style="margin:0;display:inline;" onsubmit="return confirm('Delete ALL patient appointments from the database? This cannot be undone.');"><button type="submit" class="btn" style="background:#b45309;color:#fff;">Clean Appointments</button></form></div>
       </div>
       <div style="overflow-x:auto;margin-top:12px;">
         <table>
@@ -2486,7 +2545,7 @@ def doctor_appointments():
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <h2 style="margin:0;">Appointments Schedule</h2>
-        <a href="/doctor/dashboard" class="btn btn-light">Back to Dashboard</a>
+        <a href="{"/admin/dashboard" if is_admin_logged_in() else "/doctor/dashboard"}" class="btn btn-light">Back to Dashboard</a>
       </div>
       <div style="overflow-x:auto;margin-top:16px;">
         <table>
@@ -2503,7 +2562,7 @@ def doctor_appointments():
             "Appointments",
             body,
             role_label="Dr. " + str(session.get("doctor_name") or ""),
-            dashboard_href="/doctor/dashboard",
+            dashboard_href="/admin/dashboard" if is_admin_logged_in() else "/doctor/dashboard",
             logout_href="/doctor/logout",
             flash_msg=flash_msg,
             flash_type="success",
