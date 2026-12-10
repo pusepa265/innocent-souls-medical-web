@@ -2052,7 +2052,7 @@ def admin_doctors_activity():
         <h2 style="margin:0;">DOCTORS RECENT ACTIVITY</h2>
         <p style="margin:4px 0 0 0;color:#475569;">Date and time each doctor logged into their account and logged out.</p>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;"><div style="display:flex;gap:8px;flex-wrap:wrap;"><a href="/admin/dashboard" class="btn">Back to Admin Dashboard</a><form method="POST" action="/admin/doctors-activity/clear" onsubmit="return confirm('Clear all doctor login/logout activity logs?');" style="margin:0;"><button type="submit" class="btn btn-amber">Clear Activity Log</button></form></div><form method="POST" action="/admin/doctors-activity/clear" onsubmit="return confirm('Clear all doctor login/logout activity logs?');" style="margin:0;"><button type="submit" class="btn btn-amber">Clear Activity Log</button></form></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><div style="display:flex;gap:8px;flex-wrap:wrap;"><a href="/admin/dashboard" class="btn">Back to Admin Dashboard</a><form method="POST" action="/admin/doctors-activity/clear" onsubmit="return confirm('Clear all doctor login/logout activity logs?');" style="margin:0;"><button type="submit" class="btn btn-amber">Clear Activity Log</button></form></div></div>
     </div>
     <div class="card">
       <div style="overflow-x:auto;">
