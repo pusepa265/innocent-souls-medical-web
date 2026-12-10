@@ -957,6 +957,17 @@ def get_doctor_login_activity_html(limit=25):
     finally:
         c.close()
 
+from functools import wraps
+from flask import redirect, session
+
+def _doctor_required(fn):
+    @wraps(fn)
+    def _w(*args, **kwargs):
+        if not session.get("doctor_name") and not session.get("doctor_email"):
+            return redirect("/")
+        return fn(*args, **kwargs)
+    return _w
+
 @app.route("/doctor/patients")
 @_doctor_required
 def doctor_patients():
@@ -1150,6 +1161,14 @@ def doctor_reports():
     )
 
 
+
+def _admin_required(fn):
+    @wraps(fn)
+    def _w(*args, **kwargs):
+        if not session.get("admin_name") and not session.get("admin_email"):
+            return redirect("/")
+        return fn(*args, **kwargs)
+    return _w
 
 @app.route("/admin/reports")
 @_admin_required
