@@ -2190,8 +2190,15 @@ def admin_dashboard():
             activity.append((r["created_at"] or "", r["full_name"] or "Patient", "Registered as patient"))
         for r in conn.execute("SELECT full_name, email, created_at FROM doctors ORDER BY id DESC LIMIT 5").fetchall():
             activity.append((r["created_at"] or "", f"{r['full_name']} ({r['email']})", "Doctor account created by admin"))
-        for r in conn.execute("SELECT patient_name, full_name, created_at FROM appointments ORDER BY id DESC LIMIT 5").fetchall():
-            p_name = r["patient_name"] or r["full_name"] or "Patient"
+        appt_cols = {c[1] for c in conn.execute("PRAGMA table_info(appointments)").fetchall()}
+        has_pname = "patient_name" in appt_cols
+        has_fname = "full_name" in appt_cols
+        sel_cols = []
+        if has_pname: sel_cols.append("patient_name")
+        if has_fname: sel_cols.append("full_name")
+        sel_cols.append("created_at")
+        for r in conn.execute(f"SELECT {", ".join(sel_cols)} FROM appointments ORDER BY id DESC LIMIT 5").fetchall():
+            p_name = (r["patient_name"] if has_pname else None) or (r["full_name"] if has_fname else None) or "Patient"
             activity.append((r["created_at"] or "", p_name, "Booked appointment"))
         for r in conn.execute("SELECT patient_name, created_at FROM doctor_prescriptions ORDER BY id DESC LIMIT 5").fetchall():
             activity.append((r["created_at"] or "", r["patient_name"] or "Patient", "Received prescription"))
