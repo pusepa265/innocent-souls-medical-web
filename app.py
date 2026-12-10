@@ -946,12 +946,14 @@ def get_doctor_login_activity_html(limit=25):
     c = _doc_db()
     try:
         _ensure_doctor_login_table(c)
-        rows = c.execute(
-            "SELECT doctor_email, doctor_name, logged_in_at FROM doctor_login_logs ORDER BY id DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        rows = c.execute("SELECT doctor_email, doctor_name, logged_in_at FROM doctor_login_logs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         out = []
-    return "".join(out)
+        for r in rows:
+            em = html.escape(str(r["doctor_email"] or ""))
+            nm = html.escape(str(r["doctor_name"] or em))
+            ts = html.escape(str(r["logged_in_at"] or ""))
+            out.append(f"{lt}tr{gt}{lt}td{gt}{nm}{lt}/td{gt}{lt}td{gt}{em}{lt}/td{gt}{lt}td{gt}{ts}{lt}/td{gt}{lt}/tr{gt}")
+        return "".join(out)
     finally:
         c.close()
 
