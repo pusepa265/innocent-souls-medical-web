@@ -1312,5 +1312,11 @@ def admin_reports():
     )
 
 
+@app.route("/")
+@app.route("/home")
+def home():
+    with open("index.html", encoding="utf-8") as f:
+        return f.read()
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
