@@ -996,6 +996,9 @@ def get_doctor_login_activity_html(limit=25):
         </tr>
         """
 
+    finally:
+        c.close()
+
     body = f"""
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
