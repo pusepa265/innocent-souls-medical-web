@@ -1110,7 +1110,7 @@ def start_doctor_login_session_log(email, doctor_name=None):
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     em = str(email or "doctor").strip()
     nm = str(doctor_name or em).strip()
-    c = sqlite3.connect('clinic.db')
+    c = sqlite3.connect(DB_PATH)
     try:
         _ensure_doctor_session_log_table(c)
         c.execute(
@@ -1130,7 +1130,7 @@ def finish_doctor_login_session_log(token=None, email=None):
     import sqlite3
     from datetime import datetime
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    c = sqlite3.connect('clinic.db')
+    c = sqlite3.connect(DB_PATH)
     try:
         _ensure_doctor_session_log_table(c)
         if token:
@@ -1170,7 +1170,7 @@ def finish_doctor_login_session_log(token=None, email=None):
 
 def get_doctor_session_logs(limit=100):
     import sqlite3
-    c = sqlite3.connect('clinic.db')
+    c = sqlite3.connect(DB_PATH)
     c.row_factory = sqlite3.Row
     try:
         _ensure_doctor_session_log_table(c)
@@ -2052,7 +2052,7 @@ def admin_doctors_activity():
         <h2 style="margin:0;">DOCTORS RECENT ACTIVITY</h2>
         <p style="margin:4px 0 0 0;color:#475569;">Date and time each doctor logged into their account and logged out.</p>
       </div>
-      <a href="/admin/dashboard" class="btn">Back to Admin Dashboard</a>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><a href="/admin/dashboard" class="btn">Back to Admin Dashboard</a><form method="POST" action="/admin/doctors-activity/clear" onsubmit="return confirm('Clear all doctor login/logout activity logs?');" style="margin:0;"><button type="submit" class="btn btn-amber">Clear Activity Log</button></form></div>
     </div>
     <div class="card">
       <div style="overflow-x:auto;">
@@ -2079,6 +2079,20 @@ def admin_doctors_activity():
             logout_href="/admin/portal-logout",
         )
     )
+
+@app.route("/admin/doctors-activity/clear", methods=["POST"])
+@_admin_required
+def admin_clear_doctors_activity():
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        _ensure_doctor_session_log_table(conn)
+        conn.execute("DELETE FROM doctor_login_logs")
+        conn.commit()
+        session["admin_notice"] = "Cleared all doctor login activity history."
+    finally:
+        conn.close()
+    return redirect(url_for("admin_doctors_activity"))
+
 
 @app.route("/admin/doctors/<int:doctor_id>/delete", methods=["POST"])
 @_admin_required
