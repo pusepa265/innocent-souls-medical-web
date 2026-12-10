@@ -1703,6 +1703,8 @@ def admin_bookings():
     notice = session.pop("admin_notice", "")
     with get_db_connection() as conn:
         rows = conn.execute("SELECT * FROM appointments ORDER BY id DESC").fetchall()
+    appt_cols = {c[1] for c in conn.execute("PRAGMA table_info(appointments)").fetchall()}
+    reason_cols = [c for c in ("notes", "reason_for_visit", "symptoms", "reason", "visit_reason") if c in appt_cols]
 
     table_rows = []
     for r in rows:
@@ -2550,12 +2552,20 @@ def doctor_appointments():
     tr_html = ""
     for r in rows:
         name_val = r["patient_name"] or r["full_name"] or "Patient"
+        reason_val = ""
+        for rc in reason_cols:
+            val = (r[rc] or "").strip()
+            if val:
+                reason_val = val
+                break
+        reason_display = html.escape(reason_val) if reason_val else "<span style=\"color:#64748b;\">—</span>"
         tr_html += f"""
         <tr>
           <td>#{r["id"]}</td>
           <td>{html.escape(str(name_val))}</td>
           <td>{html.escape(str(r["phone"] or ""))}</td>
           <td>{html.escape(str(r["department"] or ""))}</td>
+          <td>{reason_display}</td>
           <td>{html.escape(str(r["preferred_date"] or ""))} ({html.escape(str(r["slot_window"] or ""))})</td>
           <td>{html.escape(str(r["payment_status"] or ""))}</td>
           <td>
@@ -2582,9 +2592,9 @@ def doctor_appointments():
       <div style="overflow-x:auto;margin-top:16px;">
         <table>
           <thead>
-            <tr><th>ID</th><th>Patient</th><th>Phone</th><th>Department</th><th>Date &amp; Slot</th><th>Payment</th><th>Status</th></tr>
+            <tr><th>ID</th><th>Patient</th><th>Phone</th><th>Department</th><th>Reason for Visit</th><th>Date &amp; Slot</th><th>Payment</th><th>Status</th></tr>
           </thead>
-          <tbody>{tr_html or '<tr><td colspan="7">No appointments found.</td></tr>'}</tbody>
+          <tbody>{tr_html or '<tr><td colspan="8">No appointments found.</td></tr>'}</tbody>
         </table>
       </div>
     </div>
