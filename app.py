@@ -2094,20 +2094,6 @@ def admin_clear_doctors_activity():
     return redirect(url_for("admin_doctors_activity"))
 
 
-@app.route("/admin/doctors-activity/clear", methods=["POST"])
-@_admin_required
-def admin_clear_doctors_activity():
-    conn = sqlite3.connect(DB_PATH)
-    try:
-        _ensure_doctor_session_log_table(conn)
-        conn.execute("DELETE FROM doctor_login_logs")
-        conn.commit()
-        session["admin_notice"] = "Cleared all doctor login activity history."
-    finally:
-        conn.close()
-    return redirect(url_for("admin_doctors_activity"))
-
-
 @app.route("/admin/doctors/<int:doctor_id>/delete", methods=["POST"])
 @_admin_required
 def admin_delete_doctor(doctor_id):
