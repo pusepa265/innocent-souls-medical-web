@@ -2446,9 +2446,19 @@ def doctor_dashboard():
         ).fetchone()["c"]
         patient_count = conn.execute("SELECT COUNT(*) AS c FROM patients").fetchone()["c"]
         if patient_count == 0:
-            patient_count = conn.execute(
-                "SELECT COUNT(DISTINCT COALESCE(NULLIF(TRIM(patient_name), ''), TRIM(full_name))) AS c FROM appointments"
-            ).fetchone()["c"]
+            appt_cols = {c[1] for c in conn.execute("PRAGMA table_info(appointments)").fetchall()}
+            if "patient_name" in appt_cols and "full_name" in appt_cols:
+                expr = "COALESCE(NULLIF(TRIM(patient_name), ''), NULLIF(TRIM(full_name), ''))"
+            elif "patient_name" in appt_cols:
+                expr = "NULLIF(TRIM(patient_name), '')"
+            elif "full_name" in appt_cols:
+                expr = "NULLIF(TRIM(full_name), '')"
+            else:
+                expr = None
+            if expr:
+                patient_count = conn.execute(f"SELECT COUNT(DISTINCT {expr}) AS c FROM appointments").fetchone()["c"]
+            else:
+                patient_count = 0
         rx_count = conn.execute("SELECT COUNT(*) AS c FROM doctor_prescriptions").fetchone()["c"]
         report_count = conn.execute("SELECT COUNT(*) AS c FROM doctor_reports").fetchone()["c"]
         latest_ops = conn.execute("SELECT * FROM clinical_ops_notes ORDER BY id DESC LIMIT 3").fetchall()
