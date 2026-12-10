@@ -16,6 +16,9 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "innocent-souls-clinic-secret-2026")
 
 DB_PATH = os.environ.get("DB_PATH", "clinic.db")
+_db_parent = os.path.dirname(os.path.abspath(DB_PATH))
+if _db_parent:
+    os.makedirs(_db_parent, exist_ok=True)
 ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
 ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "clinic1234")
 
