@@ -951,82 +951,9 @@ def get_doctor_login_activity_html(limit=25):
             (limit,),
         ).fetchall()
         out = []
-        row_keys = set(rows[0].keys()) if rows else set()
-        reason_cols = [c for c in ("notes", "reason_for_visit", "symptoms", "reason", "visit_reason") if c in row_keys]
-        def _val(row, *cols, default=""):
-            for col in cols:
-                if col in row_keys:
-                    v = row[col]
-                    if v is not None and str(v).strip() != "":
-                        return str(v).strip()
-            return default
-
-        for r in rows:
-            appt_id_val = _val(r, "id", default="")
-            name_val = _val(r, "patient_name", "full_name", default="Patient")
-            phone_val = _val(r, "phone", default="")
-            dept_val = _val(r, "department", default="")
-            date_val = _val(r, "preferred_date", default="")
-            slot_val = _val(r, "slot_window", default="")
-            pay_val = _val(r, "payment_status", default="")
-            status_val = _val(r, "status", default="Pending")
-            reason_val = _val(r, *reason_cols, default="")
-            reason_display = html.escape(reason_val) if reason_val else "<span style=\"color:#64748b;\">—</span>"
-        tr_html += f"""
-        <tr>
-          <td>#{html.escape(appt_id_val)}</td>
-          <td>{html.escape(str(name_val))}</td>
-          <td>{html.escape(phone_val)}</td>
-          <td>{html.escape(dept_val)}</td>
-          <td>{reason_display}</td>
-          <td>{html.escape(str(r["preferred_date"] or ""))} ({html.escape(str(r["slot_window"] or ""))})</td>
-          <td>{html.escape(pay_val)}</td>
-          <td>
-            <form method="post" style="display:flex;gap:6px;margin:0;">
-              <input type="hidden" name="appt_id" value="{html.escape(appt_id_val)}" />
-              <select name="status" style="margin:0;padding:5px;width:auto;">
-                <option value="Pending" {"selected" if status_val == "Pending" else ""}>Pending</option>
-                <option value="Confirmed" {"selected" if status_val == "Confirmed" else ""}>Confirmed</option>
-                <option value="Completed" {"selected" if status_val == "Completed" else ""}>Completed</option>
-                <option value="Cancelled" {"selected" if status_val == "Cancelled" else ""}>Cancelled</option>
-              </select>
-              <button type="submit" class="btn btn-blue" style="padding:5px 10px;font-size:12px;">Save</button>
-            </form>
-          </td>
-        </tr>
-        """
-
+    return "".join(out)
     finally:
         c.close()
-
-    body = f"""
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <h2 style="margin:0;">Appointments Schedule</h2>
-        <a href="{"/admin/dashboard" if is_admin_logged_in() else "/doctor/dashboard"}" class="btn btn-light">Back to Dashboard</a>
-      </div>
-      <div style="overflow-x:auto;margin-top:16px;">
-        <table>
-          <thead>
-            <tr><th>ID</th><th>Patient</th><th>Phone</th><th>Department</th><th>Reason for Visit</th><th>Date &amp; Slot</th><th>Payment</th><th>Status</th></tr>
-          </thead>
-          <tbody>{tr_html or '<tr><td colspan="8">No appointments found.</td></tr>'}</tbody>
-        </table>
-      </div>
-    </div>
-    """
-    return render_template_string(
-        _portal_shell(
-            "Appointments",
-            body,
-            role_label="Dr. " + str(session.get("doctor_name") or ""),
-            dashboard_href="/admin/dashboard" if is_admin_logged_in() else "/doctor/dashboard",
-            logout_href="/doctor/logout",
-            flash_msg=flash_msg,
-            flash_type="success",
-        )
-    )
-
 
 @app.route("/doctor/patients")
 @_doctor_required
@@ -1047,7 +974,6 @@ def doctor_patients():
 
     tr_html = "".join(
         f'<tr><td>{r["id"]}</td><td>{html.escape(r["full_name"] or "")}</td><td>{html.escape(r["phone"] or "")}</td><td>{html.escape(r["email"] or "")}</td><td>{html.escape(r["created_at"] or "")}</td></tr>'
-        for r in rows
     )
 
     body = f"""
@@ -1103,7 +1029,6 @@ def doctor_prescriptions():
 
     tr_html = "".join(
         f'<tr><td>#{r["id"]}</td><td>{html.escape(r["patient_name"])}</td><td>{html.escape(r["medications"])}</td><td>{html.escape(r["instructions"])}</td><td>{html.escape(r["created_at"])}</td></tr>'
-        for r in rows
     )
 
     body = f"""
