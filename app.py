@@ -2310,14 +2310,18 @@ def doctor_create():
         else:
             conn = _doc_db()
             try:
-                conn.execute(
-                    "INSERT INTO doctors (full_name, email, specialty, password_hash) VALUES (?, ?, ?, ?)",
-                    (full_name, email, specialty, _gen_pw(password)),
-                )
-                conn.commit()
-                return redirect(url_for("admin_dashboard", doctor_created="1"))
-            except sqlite3.IntegrityError:
-                error = "A doctor account with that email already exists."
+                existing = conn.execute("SELECT id FROM doctors WHERE email = ?", (email,)).fetchone()
+                if existing:
+                    error = "A doctor account with that email already exists."
+                else:
+                    conn.execute(
+                        "INSERT INTO doctors (full_name, email, specialty, password_hash) VALUES (?, ?, ?, ?)",
+                        (full_name, email, specialty, _gen_pw(password)),
+                    )
+                    conn.commit()
+                    return redirect(url_for("admin_dashboard", doctor_created="1"))
+            except sqlite3.IntegrityError as exc:
+                error = f"Could not create doctor account: {exc}"
             finally:
                 conn.close()
 
