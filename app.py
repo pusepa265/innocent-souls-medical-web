@@ -2599,7 +2599,7 @@ def doctor_appointments():
     body = f"""
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <h2 style="margin:0;">Appointments Schedule</h2>
+        <h2 style="margin:0;">Appointments Schedule</h2><div id="device-clock" style="font-size:12px;color:#94a3b8;margin-top:2px;"></div>
         <a href="{"/admin/dashboard" if is_admin_logged_in() else "/doctor/dashboard"}" class="btn btn-light">Back to Dashboard</a>
       </div>
       <div style="overflow-x:auto;margin-top:16px;">
@@ -2612,6 +2612,7 @@ def doctor_appointments():
       </div>
     </div>
     """
+    body += """<script>(function(){var el=document.getElementById('device-clock');if(!el)return;function tick(){var d=new Date();el.textContent='Device Time: '+d.toLocaleString();}tick();setInterval(tick,1000);})();</script>"""
     return render_template_string(
         _portal_shell(
             "Appointments",
@@ -2952,6 +2953,7 @@ def admin_reports():
       }})();
     </script>
     """
+    body += """<script>(function(){var el=document.getElementById('device-clock');if(!el)return;function tick(){var d=new Date();el.textContent='Device Time: '+d.toLocaleString();}tick();setInterval(tick,1000);})();</script>"""
     return render_template_string(
         _portal_shell(
             "System Reports & Analytics",
