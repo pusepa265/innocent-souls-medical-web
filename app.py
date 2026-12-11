@@ -1712,18 +1712,18 @@ def admin_bookings():
             f'<form method="POST" action="{url_for("confirm_booking", booking_id=r["id"])}">'
             f'<button type="submit" style="background:#6CC4B5;color:#1A2E5A;border:none;padding:6px 12px;border-radius:6px;font-weight:bold;cursor:pointer;">Confirm &amp; Send SMS</button>'
             f"</form>"
-            if r["status"] != "confirmed"
+            if _row_val(r, "status").lower() != "confirmed"
             else '<span style="color:#2e7d32;font-weight:bold;">Confirmed</span>'
         )
         table_rows.append(
             f"<tr>"
             f"<td>#{r['id']}</td>"
-            f"<td>{html.escape(r['full_name'])}</td>"
-            f"<td>{html.escape(r['phone'])}</td>"
-            f"<td>{html.escape(r['department'])}</td>"
-            f"<td>{html.escape(r['preferred_date'])} ({html.escape(r['slot_window'])})</td>"
-            f"<td>{html.escape(r['notes'] or '')}</td>"
-            f"<td>{html.escape(r['status'])}</td>"
+            f"<td>{html.escape(_row_val(r, 'full_name', 'patient_name'))}</td>"
+            f"<td>{html.escape(_row_val(r, 'phone'))}</td>"
+            f"<td>{html.escape(_row_val(r, 'department'))}</td>"
+            f"<td>{html.escape(_row_val(r, 'preferred_date'))} ({html.escape(_row_val(r, 'slot_window'))})</td>"
+            f"<td>{html.escape(_row_val(r, 'notes', 'reason_for_visit'))}</td>"
+            f"<td>{html.escape(_row_val(r, 'status'))}</td>"
             f"<td>{action_cell}</td>"
             f"</tr>"
         )
@@ -2534,6 +2534,20 @@ def doctor_dashboard():
 
 @app.route("/doctor/appointments", methods=["GET", "POST"])
 @_doctor_required
+def _row_val(row, *keys, default=""):
+    try:
+        available = set(row.keys())
+    except Exception:
+        available = set()
+    for k in keys:
+        if k in available:
+            v = row[k]
+            if v is not None and str(v).strip() != "":
+                return str(v)
+    return default
+
+@app.route("/doctor/appointments", methods=["GET", "POST"])
+@_doctor_required
 def doctor_appointments():
     flash_msg = None
     conn = _doc_db()
@@ -2551,7 +2565,7 @@ def doctor_appointments():
 
     tr_html = ""
     for r in rows:
-        name_val = r["patient_name"] or r["full_name"] or "Patient"
+        name_val = _row_val(r, "patient_name", "full_name", default="Patient")
         reason_val = ""
         for rc in reason_cols:
             val = (r[rc] or "").strip()
@@ -2563,19 +2577,19 @@ def doctor_appointments():
         <tr>
           <td>#{r["id"]}</td>
           <td>{html.escape(str(name_val))}</td>
-          <td>{html.escape(str(r["phone"] or ""))}</td>
-          <td>{html.escape(str(r["department"] or ""))}</td>
+          <td>{html.escape(_row_val(r, "phone"))}</td>
+          <td>{html.escape(_row_val(r, "department"))}</td>
           <td>{reason_display}</td>
-          <td>{html.escape(str(r["preferred_date"] or ""))} ({html.escape(str(r["slot_window"] or ""))})</td>
-          <td>{html.escape(str(r["payment_status"] or ""))}</td>
+          <td>{html.escape(_row_val(r, "preferred_date"))} ({html.escape(_row_val(r, "slot_window"))})</td>
+          <td>{html.escape(_row_val(r, "payment_status"))}</td>
           <td>
             <form method="post" style="display:flex;gap:6px;margin:0;">
               <input type="hidden" name="appt_id" value="{r["id"]}" />
               <select name="status" style="margin:0;padding:5px;width:auto;">
-                <option value="Pending" {"selected" if (r["status"] or "") == "Pending" else ""}>Pending</option>
-                <option value="Confirmed" {"selected" if (r["status"] or "") == "Confirmed" else ""}>Confirmed</option>
-                <option value="Completed" {"selected" if (r["status"] or "") == "Completed" else ""}>Completed</option>
-                <option value="Cancelled" {"selected" if (r["status"] or "") == "Cancelled" else ""}>Cancelled</option>
+                <option value="Pending" {"selected" if _row_val(r, "status") == "Pending" else ""}>Pending</option>
+                <option value="Confirmed" {"selected" if _row_val(r, "status") == "Confirmed" else ""}>Confirmed</option>
+                <option value="Completed" {"selected" if _row_val(r, "status") == "Completed" else ""}>Completed</option>
+                <option value="Cancelled" {"selected" if _row_val(r, "status") == "Cancelled" else ""}>Cancelled</option>
               </select>
               <button type="submit" class="btn btn-blue" style="padding:5px 10px;font-size:12px;">Save</button>
             </form>
