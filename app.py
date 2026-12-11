@@ -2562,6 +2562,7 @@ def doctor_appointments():
         conn.close()
 
     tr_html = ""
+    reason_cols = ("notes", "reason_for_visit", "symptoms", "reason", "visit_reason")
     for r in rows:
         name_val = _row_val(r, "patient_name", "full_name", default="Patient")
         reason_val = ""
