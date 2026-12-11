@@ -2533,7 +2533,6 @@ def doctor_dashboard():
 
 
 @app.route("/doctor/appointments", methods=["GET", "POST"])
-@_doctor_required
 def _row_val(row, *keys, default=""):
     try:
         available = set(row.keys())
